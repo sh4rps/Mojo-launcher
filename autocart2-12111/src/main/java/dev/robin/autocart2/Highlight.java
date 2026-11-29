@@ -54,26 +54,27 @@ public final class Highlight {
             VertexRendering.drawOutline(ms, consumers.getBuffer(RenderLayers.lines()), VoxelShapes.cuboid(-0.003, -0.003, -0.003, 1.003, 1.003, 1.003),
                     bh.getBlockPos().getX() - c0.x, bh.getBlockPos().getY() - c0.y, bh.getBlockPos().getZ() - c0.z, 0xFFFFFF00, 5.0f);
         }
-        // a circle around you: the ring of blocks 5 away (bright) and the ring 4 away (softer), all sides
+        // counting starts at the block you stand on: next block = 1 ... markers on the 4th (soft) and 5th (bright) block
+        // ahead, behind, right and left of you
+        Direction front = mc.player.getHorizontalFacing();
+        Direction[] dirs = {front, front.getOpposite(), front.rotateYClockwise(), front.rotateYCounterclockwise()};
         Vec3d cam = mc.gameRenderer.getCamera().getCameraPos();
         VertexConsumer vc = consumers.getBuffer(RenderLayers.lines());
         VoxelShape box = VoxelShapes.cuboid(-0.003, -0.003, -0.003, 1.003, 1.003, 1.003);
         BlockPos me = mc.player.getBlockPos();
-        for (int dx = -6; dx <= 6; dx++) {
-            for (int dz = -6; dz <= 6; dz++) {
-                int n = (int) Math.round(Math.sqrt(dx * dx + dz * dz));
-                if (n != 4 && n != 5) continue;
-                BlockPos col = me.add(dx, 0, dz);
+        for (Direction d : dirs) {
+            for (int n : new int[]{4, 5}) {
+                BlockPos col = me.offset(d, n);
                 BlockPos g = null;                       // follow the ground up or down
                 for (int dy = 2; dy >= -4; dy--) {
-                    BlockPos b = col.up(dy);
-                    var st = mc.world.getBlockState(b);
-                    var up = mc.world.getBlockState(b.up());
-                    if (st.isSideSolidFullSquare(mc.world, b, Direction.UP) && (up.isAir() || up.isReplaceable())) { g = b; break; }
+                    BlockPos bp = col.up(dy);
+                    var st = mc.world.getBlockState(bp);
+                    var up = mc.world.getBlockState(bp.up());
+                    if (st.isSideSolidFullSquare(mc.world, bp, Direction.UP) && (up.isAir() || up.isReplaceable())) { g = bp; break; }
                 }
                 if (g == null) continue;
-                int color = n == 5 ? 0xFFFFFF00 : 0xFFFFC800;   // 5 away = bright yellow (aim and press V here), 4 away = softer yellow
-                VertexRendering.drawOutline(ms, vc, box, g.getX() - cam.x, g.getY() - cam.y, g.getZ() - cam.z, color, n == 5 ? 4.0f : 2.5f);
+                int color = n == 5 ? 0xFFFFFF00 : 0xFFFFC800;
+                VertexRendering.drawOutline(ms, vc, box, g.getX() - cam.x, g.getY() - cam.y, g.getZ() - cam.z, color, n == 5 ? 5.0f : 3.0f);
             }
         }
     }
