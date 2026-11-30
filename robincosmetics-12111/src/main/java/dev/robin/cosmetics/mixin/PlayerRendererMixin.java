@@ -36,6 +36,7 @@ public abstract class PlayerRendererMixin {
         try {
             PlayerEntityModel m = (PlayerEntityModel) ((LivingEntityRenderer<?, ?, ?>) (Object) this).getModel();
             FlameFx.draw(ms, queue, arm, arm == m.rightArm, rc$slim);
+            dev.robin.cosmetics.ThanosFx.draw(ms, queue, arm, arm == m.rightArm, rc$slim, light);
         } catch (Throwable ignored) { }
     }
 }

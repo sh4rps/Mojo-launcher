@@ -10,6 +10,8 @@ public final class Cfg {
     public static boolean fireLeft = false, fireRight = false;
     public static int color = 0;                   // index into Fire.NAMES
     public static int r = 255, g = 120, b = 0;     // custom colour
+    public static int thanos = 0;                  // Thanos gauntlet: 0 off, 1 left hand, 2 right hand
+    public static int katanaStyle = 0;             // 0 crimson, 1 violet, 2 spirit
     public static boolean katana = false;          // katana on the back (hides the cape)
     public static int katanaTilt = 40;             // degrees
     public static boolean sparks = false;          // optional extra particle sparks
@@ -19,14 +21,25 @@ public final class Cfg {
 
     private Cfg() { }
 
+    /** True for your own player, also in Flashback / Replay Mod where the recorded you is another entity with your UUID. */
+    public static boolean isSelf(net.minecraft.entity.Entity e) {
+        try {
+            var mc = net.minecraft.client.MinecraftClient.getInstance();
+            if (e == null || mc == null) return false;
+            if (e == mc.player) return true;
+            var gp = mc.getGameProfile();
+            return gp != null && e.getUuid().equals(gp.id());
+        } catch (Throwable t) { return false; }
+    }
+
     public static void load() {
         try (InputStream in = new FileInputStream(FILE.toFile())) {
             Properties p = new Properties(); p.load(in);
             cape = i(p, "cape", 0); fireLeft = Boolean.parseBoolean(p.getProperty("fireLeft", "false"));
             fireRight = Boolean.parseBoolean(p.getProperty("fireRight", "false")); color = i(p, "color", 0);
-            r = i(p, "r", 255); g = i(p, "g", 120); b = i(p, "b", 0); style = i(p, "style", 0); katana = Boolean.parseBoolean(p.getProperty("katana", "false")); katanaTilt = i(p, "katanaTilt", 40); sparks = Boolean.parseBoolean(p.getProperty("sparks", "false")); amount = i(p, "amount", 3);
+            r = i(p, "r", 255); g = i(p, "g", 120); b = i(p, "b", 0); style = i(p, "style", 0); katana = Boolean.parseBoolean(p.getProperty("katana", "false")); thanos = i(p, "thanos", 0); katanaStyle = i(p, "katanaStyle", 0); katanaTilt = i(p, "katanaTilt", 40); sparks = Boolean.parseBoolean(p.getProperty("sparks", "false")); amount = i(p, "amount", 3);
         } catch (Exception ignored) { }
-        katanaTilt = Math.max(-80, Math.min(80, katanaTilt)); cape = Math.max(0, Math.min(Capes.COUNT, cape)); amount = Math.max(1, Math.min(6, amount));
+        thanos = Math.max(0, Math.min(2, thanos)); katanaStyle = Math.max(0, Math.min(2, katanaStyle)); katanaTilt = Math.max(-80, Math.min(80, katanaTilt)); cape = Math.max(0, Math.min(Capes.COUNT, cape)); amount = Math.max(1, Math.min(6, amount));
         color = Math.max(0, Math.min(Fire.NAMES.length - 1, color)); style = Math.max(0, Math.min(Fire.STYLES.length - 1, style));
     }
 
@@ -37,7 +50,7 @@ public final class Cfg {
             Properties p = new Properties();
             p.setProperty("cape", "" + cape); p.setProperty("fireLeft", "" + fireLeft); p.setProperty("fireRight", "" + fireRight);
             p.setProperty("color", "" + color); p.setProperty("r", "" + r); p.setProperty("g", "" + g); p.setProperty("b", "" + b);
-            p.setProperty("amount", "" + amount); p.setProperty("style", "" + style); p.setProperty("katana", "" + katana); p.setProperty("katanaTilt", "" + katanaTilt); p.setProperty("sparks", "" + sparks);
+            p.setProperty("amount", "" + amount); p.setProperty("style", "" + style); p.setProperty("katana", "" + katana); p.setProperty("thanos", "" + thanos); p.setProperty("katanaStyle", "" + katanaStyle); p.setProperty("katanaTilt", "" + katanaTilt); p.setProperty("sparks", "" + sparks);
             p.store(out, "Robin Cosmetics");
         } catch (Exception ignored) { }
     }

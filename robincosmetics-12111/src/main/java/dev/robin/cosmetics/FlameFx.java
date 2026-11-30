@@ -61,7 +61,18 @@ public final class FlameFx {
         } catch (Throwable t) { failed = true; t.printStackTrace(); }
     }
 
+    private static long last;
+
+    /** Time based, so it also animates in replays where game ticks may be paused. */
+    private static void animate() {
+        long now = System.currentTimeMillis();
+        if (now - last < 150 || tex == null || failed) return;
+        last = now; tick += 3;
+        try { paint(); tex.upload(); } catch (Throwable t) { failed = true; t.printStackTrace(); }
+    }
+
     public static void tick() {
+        if (true) return;
         if ((!Cfg.fireLeft && !Cfg.fireRight) || tex == null || failed) return;
         tick++;
         if (tick % 3 != 0) return;
@@ -105,8 +116,9 @@ public final class FlameFx {
 
     /** Draw the flames of one hand. {@code arm} is the player model's arm part, already posed. Called from both the 3rd-person feature and the 1st-person arm hook. */
     public static void draw(MatrixStack ms, OrderedRenderCommandQueue queue, ModelPart arm, boolean isRight, boolean slim) {
-        if (!(isRight ? Cfg.fireRight : Cfg.fireLeft)) return;
+        if (Cfg.thanos != 0 || !(isRight ? Cfg.fireRight : Cfg.fireLeft)) return;
         ensure();
+        animate();
         if (failed || tex == null) return;
         Hand h = isRight ? right : left;
         h.update(slim);

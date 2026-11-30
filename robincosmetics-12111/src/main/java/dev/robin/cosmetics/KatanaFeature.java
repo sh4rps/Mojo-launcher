@@ -15,7 +15,7 @@ public class KatanaFeature extends FeatureRenderer<PlayerEntityRenderState, Play
     public void render(MatrixStack ms, OrderedRenderCommandQueue queue, int light, PlayerEntityRenderState state, float yaw, float pitch) {
         try {
             var mc = MinecraftClient.getInstance();
-            if (!Cfg.katana || mc.player == null || state.id != mc.player.getId() || state.invisible) return;
+            if (!Cfg.katana || mc.world == null || state.invisible || !Cfg.isSelf(mc.world.getEntityById(state.id))) return;
             KatanaFx.draw(ms, queue, getContextModel().body, light);
         } catch (Throwable ignored) { }
     }

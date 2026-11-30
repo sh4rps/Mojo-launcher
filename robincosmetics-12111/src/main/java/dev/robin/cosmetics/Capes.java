@@ -14,7 +14,8 @@ public final class Capes {
     private static NativeImageBackedTexture tex;
     private static AssetInfo.TextureAsset asset;
     private static boolean failed;
-    private static int tick;
+    private static int tick, frame;
+    private static long lastPaint;
 
     private Capes() { }
 
@@ -22,6 +23,11 @@ public final class Capes {
     public static AssetInfo.TextureAsset asset() {
         if (Cfg.cape <= 0 || failed) return null;
         if (tex == null) init();
+        long now = System.currentTimeMillis();
+        if (tex != null && !failed && now - lastPaint >= 90) {
+            lastPaint = now; frame += 2;
+            try { paint(frame); tex.upload(); } catch (Throwable t) { failed = true; t.printStackTrace(); }
+        }
         return asset;
     }
 
@@ -36,6 +42,7 @@ public final class Capes {
     }
 
     public static void tick() {
+        if (true) return;   // animation is time based (see asset()), so it also runs in replays
         if (Cfg.cape <= 0 || tex == null || failed) return;
         if ((++tick & 1) != 0) return;
         try { paint(tick); tex.upload(); } catch (Throwable t) { failed = true; t.printStackTrace(); }

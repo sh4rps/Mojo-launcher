@@ -17,11 +17,13 @@ public class FlameFeature extends FeatureRenderer<PlayerEntityRenderState, Playe
     public void render(MatrixStack ms, OrderedRenderCommandQueue queue, int light, PlayerEntityRenderState state, float yaw, float pitch) {
         try {
             var mc = MinecraftClient.getInstance();
-            if (mc.player == null || state.id != mc.player.getId() || state.invisible) return;
+            if (mc.world == null || state.invisible || !Cfg.isSelf(mc.world.getEntityById(state.id))) return;
             boolean slim = state.skinTextures != null && state.skinTextures.model() == PlayerSkinType.SLIM;
             PlayerEntityModel m = getContextModel();
             FlameFx.draw(ms, queue, m.rightArm, true, slim);
             FlameFx.draw(ms, queue, m.leftArm, false, slim);
+            ThanosFx.draw(ms, queue, m.rightArm, true, slim, light);
+            ThanosFx.draw(ms, queue, m.leftArm, false, slim, light);
         } catch (Throwable ignored) { }
     }
 }
