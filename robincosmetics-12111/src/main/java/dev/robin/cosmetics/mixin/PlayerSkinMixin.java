@@ -16,9 +16,13 @@ public class PlayerSkinMixin {
     private void rc$cape(CallbackInfoReturnable<SkinTextures> cir) {
         try {
             if ((Object) this != MinecraftClient.getInstance().player) return;
+            SkinTextures s = cir.getReturnValue();
+            if (dev.robin.cosmetics.Cfg.katana) {            // katana on the back: no cape (elytra keeps its own texture)
+                cir.setReturnValue(new SkinTextures(s.body(), null, s.elytra(), s.model(), s.secure()));
+                return;
+            }
             AssetInfo.TextureAsset cape = Capes.asset();
             if (cape == null) return;
-            SkinTextures s = cir.getReturnValue();
             cir.setReturnValue(new SkinTextures(s.body(), cape, cape, s.model(), s.secure()));
         } catch (Throwable ignored) { }
     }

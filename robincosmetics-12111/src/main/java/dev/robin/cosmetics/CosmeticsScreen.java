@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 
 public class CosmeticsScreen extends Screen {
     private final Screen parent;
+    private int flameLabelY;
 
     public CosmeticsScreen(Screen parent) { super(Text.literal("Robin Cosmetics")); this.parent = parent; }
 
@@ -26,13 +27,20 @@ public class CosmeticsScreen extends Screen {
     }
 
     @Override protected void init() {
-        int w = 260, x = width / 2 - w / 2, y = Math.max(28, height / 2 - 110);
+        int w = 260, x = width / 2 - w / 2, y = Math.max(24, height / 2 - 140);
         // ---- cape: click = next, right side arrows not needed (cycles through all)
         addDrawableChild(ButtonWidget.builder(Text.literal("Cape: " + Capes.NAMES[Cfg.cape] + "  (click = next)"), b -> {
             Cfg.cape = (Cfg.cape + 1) % (Capes.COUNT + 1); Cfg.save(); clearAndInit();
         }).dimensions(x, y + 14, w, 20).build());
+        // ---- katana on the back
+        int ky = y + 38;
+        addDrawableChild(ButtonWidget.builder(Text.literal("Katana on back: " + (Cfg.katana ? "ON (cape hidden)" : "OFF")), b -> {
+            Cfg.katana = !Cfg.katana; Cfg.save(); clearAndInit();
+        }).dimensions(x, ky, w, 20).build());
+        if (Cfg.katana) addDrawableChild(new Slide(x, ky + 22, w, "Katana tilt", -80, 80, Cfg.katanaTilt, v -> { Cfg.katanaTilt = v; Cfg.save(); }));
         // ---- fire hands
-        int fy = y + 56;
+        int fy = ky + 24 + (Cfg.katana ? 22 : 0) + 8;
+        flameLabelY = fy - 10;
         addDrawableChild(ButtonWidget.builder(Text.literal("Left hand flame: " + (Cfg.fireLeft ? "ON" : "OFF")), b -> {
             Cfg.fireLeft = !Cfg.fireLeft; Cfg.save(); clearAndInit();
         }).dimensions(x, fy, w / 2 - 2, 20).build());
@@ -67,10 +75,10 @@ public class CosmeticsScreen extends Screen {
 
     @Override public void render(DrawContext ctx, int mx, int my, float delta) {
         super.render(ctx, mx, my, delta);
-        int y = Math.max(28, height / 2 - 110);
+        int y = Math.max(24, height / 2 - 140);
         ctx.drawCenteredTextWithShadow(textRenderer, title, width / 2, y - 14, 0xFFFFFFFF);
         ctx.drawTextWithShadow(textRenderer, Text.literal("Cape (only you see it)"), width / 2 - 130, y + 3, 0xFFFFAA00);
-        ctx.drawTextWithShadow(textRenderer, Text.literal("Flame hands (only you see it)"), width / 2 - 130, y + 45, 0xFFFFAA00);
+        ctx.drawTextWithShadow(textRenderer, Text.literal("Flame hands (only you see it)"), width / 2 - 130, flameLabelY, 0xFFFFAA00);
     }
 
     @Override public boolean shouldPause() { return false; }

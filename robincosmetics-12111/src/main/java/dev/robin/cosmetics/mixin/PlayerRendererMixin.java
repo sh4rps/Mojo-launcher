@@ -1,6 +1,7 @@
 package dev.robin.cosmetics.mixin;
 
 import dev.robin.cosmetics.FlameFeature;
+import dev.robin.cosmetics.KatanaFeature;
 import dev.robin.cosmetics.FlameFx;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
@@ -26,6 +27,7 @@ public abstract class PlayerRendererMixin {
     private void rc$init(EntityRendererFactory.Context ctx, boolean slim, CallbackInfo ci) {
         rc$slim = slim;
         ((LivingRendererInvoker) (Object) this).rc$addFeature(new FlameFeature((FeatureRendererContext) (Object) this));
+        ((LivingRendererInvoker) (Object) this).rc$addFeature(new KatanaFeature((FeatureRendererContext) (Object) this));
     }
 
     /** First person: the hand that is drawn in front of the camera. */
