@@ -1,0 +1,13 @@
+name: Recon natives
+on: workflow_dispatch
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo NDK=$ANDROID_NDK_LATEST_HOME; ls $ANDROID_NDK_LATEST_HOME | head -20
+          git clone -q --depth 1 --branch 3.3.3 https://github.com/LWJGL/lwjgl3.git l
+          cd l; ls; ls modules/lwjgl/vma modules/lwjgl/vma/src 2>&1 | head -20
+          find modules/lwjgl/vma modules/lwjgl/shaderc modules/lwjgl/spvc -type f | head -40
+          find . -name "*.c" -path "*vma*" | head; find . -name "*vma*" -name "*.cpp" -o -name "vk_mem_alloc.h" | head
+          ls $ANDROID_NDK_LATEST_HOME/sources/third_party 2>&1; find $ANDROID_NDK_LATEST_HOME -iname "*shaderc*" | head
