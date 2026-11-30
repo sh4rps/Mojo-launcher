@@ -21,6 +21,13 @@ jobs:
         run: |
           gradle --no-daemon build
           ls -la build/libs
+      - name: Inspect arm64 natives
+        run: |
+          mkdir -p insp && cd insp
+          unzip -oq ../vulkanmod-compat/build/libs/vulkanmod-*-compat.jar 'META-INF/jars/*' || unzip -oq ../vulkanmod-compat/build/libs/*.jar 'META-INF/jars/*'
+          ls META-INF/jars
+          for j in META-INF/jars/*arm64*linux* META-INF/jars/*linux-arm64*; do [ -f "$j" ] || continue; mkdir -p x && unzip -oq "$j" -d x; done
+          for f in $(find x -name '*.so'); do echo "== $f"; readelf -d $f | grep NEEDED; readelf -V $f | grep -o 'GLIBC[A-Z_0-9.]*\|GLIBCXX[0-9._A-Z]*' | sort -u | tr '\n' ' '; echo; done
       - name: Pick jar
         run: |
           mkdir -p out
