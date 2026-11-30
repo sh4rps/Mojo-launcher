@@ -1,0 +1,24 @@
+name: Recon javap
+on: workflow_dispatch
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "9.2.0" }
+      - name: Build skeleton
+        working-directory: totemtweak-12111
+        run: gradle --no-daemon build -q 2>&1 | tail -3 || true
+      - name: javap
+        working-directory: totemtweak-12111
+        run: |
+          J=$(find . -name "minecraft-merged*1.21.11*.jar" 2>/dev/null | grep -v sources | head -1)
+          for c in net.minecraft.client.render.block.BlockModelRenderer 'net.minecraft.client.render.block.BlockModelRenderer$AmbientOcclusionCalculator' 'net.minecraft.client.render.block.BlockModelRenderer$LightmapCache' 'net.minecraft.client.render.block.BlockModelRenderer$AmbientOcclusionCalculator$1'; do
+            echo "##### $c"; javap -p -cp "$J" "$c" 2>&1 | grep -vE "^Compiled" | cut -c1-300 | head -60
+          done
+          echo "##### who calls renderSmooth/renderFlat"; javap -p -c -cp "$J" net.minecraft.client.render.block.BlockModelRenderer | grep -E "^  [a-z].*\(|invoke" | grep -E "renderSmooth|renderFlat|shouldUseAmbient|ambientOcclusion|isAmbient|Option|getAmbient" | cut -c1-260 | head -30
+          echo "##### options"; javap -p -cp "$J" net.minecraft.client.option.GameOptions | grep -iE "ambientOcclusion|getAo" | cut -c1-200
+          javap -p -cp "$J" net.minecraft.client.render.block.BlockRenderManager | cut -c1-200 | head -30
