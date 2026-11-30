@@ -16,6 +16,44 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "9.2.1" }
+      - name: Build Android arm64 natives (VMA, shaderc, SPIRV-Cross)
+        run: |
+          set -e
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "NDK=$NDK"
+          TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          CXX="$TC/bin/aarch64-linux-android24-clang++"
+          RES="$GITHUB_WORKSPACE/vulkanmod-compat/src/main/resources/linux/arm64/org/lwjgl"
+          mkdir -p "$RES/vma" "$RES/shaderc" "$RES/spvc"
+          WORK="$RUNNER_TEMP/nat"; mkdir -p "$WORK"; cd "$WORK"
+          # --- VMA (JNI part of lwjgl-vma, from LWJGL 3.3.3 sources)
+          git clone -q --depth 1 --branch 3.3.3 https://github.com/LWJGL/lwjgl3.git
+          git clone -q --depth 1 --branch v1.3.280 https://github.com/KhronosGroup/Vulkan-Headers.git
+          L=lwjgl3/modules/lwjgl
+          "$CXX" -shared -fPIC -O2 -std=gnu++14 -pthread -DNDEBUG -DLWJGL_LINUX -DLWJGL_arm64 -Wno-everything \
+            -I$L/core/src/main/c -I$L/core/src/main/c/linux -I$L/vma/src/main/c -IVulkan-Headers/include \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            $L/vma/src/generated/c/*.cpp -static-libstdc++ -Wl,--build-id=none -o "$RES/vma/liblwjgl_vma.so"
+          # --- shaderc (shared C API)
+          git clone -q --depth 1 --branch v2024.0 https://github.com/google/shaderc.git
+          (cd shaderc && python3 utils/git-sync-deps >/dev/null)
+          cmake -S shaderc -B sc -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_static \
+            -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON -DSHADERC_SKIP_COPYRIGHT_CHECK=ON -DSHADERC_ENABLE_WERROR_COMPILE=OFF \
+            -DSPIRV_SKIP_TESTS=ON -DSPIRV_SKIP_EXECUTABLES=ON -DENABLE_GLSLANG_BINARIES=OFF -DBUILD_TESTING=OFF
+          cmake --build sc --target shaderc_shared -j"$(nproc)"
+          find sc -name 'libshaderc_shared.so' -exec cp {} "$RES/shaderc/libshaderc.so" \;
+          # --- SPIRV-Cross (C API shared)
+          git clone -q --depth 1 --branch vulkan-sdk-1.3.280.0 https://github.com/KhronosGroup/SPIRV-Cross.git
+          cmake -S SPIRV-Cross -B sx -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_static \
+            -DSPIRV_CROSS_SHARED=ON -DSPIRV_CROSS_STATIC=OFF -DSPIRV_CROSS_CLI=OFF -DSPIRV_CROSS_ENABLE_TESTS=OFF
+          cmake --build sx -j"$(nproc)"
+          find sx -name 'libspirv-cross-c-shared.so' -exec cp {} "$RES/spvc/libspirv-cross.so" \;
+          for f in $(find "$RES" -name '*.so'); do echo "== $f"; ls -la $f; "$TC/bin/llvm-readelf" -d $f | grep -E 'NEEDED|SONAME'; done
+          nm -D --defined-only "$RES/shaderc/libshaderc.so" | grep -c shaderc_ || true
+          "$TC/bin/llvm-nm" -D --defined-only "$RES/vma/liblwjgl_vma.so" | grep -E "Java_org_lwjgl_util_vma_Vma_nvmaCreateAllocator|setupMalloc"
+          "$TC/bin/llvm-nm" -D --defined-only "$RES/spvc/libspirv-cross.so" | grep -c spvc_
       - name: Build
         working-directory: vulkanmod-compat
         run: |
@@ -44,4 +82,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete vulkanmod-compat-1.21.11 --cleanup-tag --yes || true
-          gh release create vulkanmod-compat-1.21.11 out/*.jar --title "VulkanMod 0.6.8 phone-compat (1.21.11)" --notes "VulkanMod 0.6.8 with a compatibility patch for phones: instance/device/VMA/shaderc follow the real Vulkan version (1.0/1.1/1.2), VK_KHR_dynamic_rendering and synchronization2 are no longer required (classic render passes are used when dynamic rendering is missing), and the log prints [compat] lines with your GPU info. Same mod id (vulkanmod) so other mods stay compatible. LGPL-3.0, based on https://github.com/xCollateral/VulkanMod . Untested on devices."
+          gh release create vulkanmod-compat-1.21.11 out/*.jar --title "VulkanMod 0.6.8 phone-compat (1.21.11)" --notes "Adds Android arm64 builds of the VMA, shaderc and SPIRV-Cross natives (the Linux ones need glibc and crash on phones with liblwjgl_vma.so not found). VulkanMod 0.6.8 with a compatibility patch for phones: instance/device/VMA/shaderc follow the real Vulkan version (1.0/1.1/1.2), VK_KHR_dynamic_rendering and synchronization2 are no longer required (classic render passes are used when dynamic rendering is missing), and the log prints [compat] lines with your GPU info. Same mod id (vulkanmod) so other mods stay compatible. LGPL-3.0, based on https://github.com/xCollateral/VulkanMod . Untested on devices."
