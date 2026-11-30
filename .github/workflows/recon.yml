@@ -19,13 +19,13 @@ jobs:
           $TC/aarch64-linux-android26-clang++ -shared -fPIC -O2 -std=c++17 -static-libstdc++ \
             -I../../$L/core/src/main/c -I../../$L/core/src/main/c/linux -I../../$L/vma/src/main/c \
             -I$JAVA_HOME/include -I$JAVA_HOME/include/linux \
-            -DVMA_STATIC_VULKAN_FUNCTIONS=0 -DVMA_DYNAMIC_VULKAN_FUNCTIONS=0 \
+            -w -D'ENABLE_WARNINGS()=' -D'DISABLE_WARNINGS()=' -D'DISABLE_WARNINGS_GCC()=' \
             ../../$L/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp ../../$L/vma/src/generated/c/org_lwjgl_util_vma_LibVma.cpp \
-            -o liblwjgl_vma.so -Wl,--no-undefined 2>&1 | tail -40
+            -o liblwjgl_vma.so -Wl,--no-undefined 2>&1 | grep -v 'note:\|warning' | head -40
           ls -la; $TC/llvm-readelf -d liblwjgl_vma.so | grep NEEDED; $TC/llvm-nm -D --undefined-only liblwjgl_vma.so | head -40
           cd ../..
           S=$NDK/sources/third_party/shaderc
           mkdir -p sc && cd sc
           ls $S/third_party/glslang | head -3; ls $S/third_party/spirv-tools | head -3
-          $NDK/ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=$S/Android.mk NDK_APPLICATION_MK=/dev/null APP_ABI=arm64-v8a APP_STL=c++_static APP_PLATFORM=android-26 NDK_OUT=./o NDK_LIBS_OUT=./libs libshaderc_combined -j4 2>&1 | tail -30
+          $NDK/ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=$S/Android.mk NDK_APPLICATION_MK=/dev/null APP_ABI=arm64-v8a APP_STL=c++_static APP_PLATFORM=android-26 NDK_OUT=./o NDK_LIBS_OUT=./libs libshaderc_combined -j4 2>&1 | grep -v 'warning\|note:' | tail -25
           find . -name "libshaderc*.a" | head
