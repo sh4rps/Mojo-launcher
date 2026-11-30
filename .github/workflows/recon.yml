@@ -4,10 +4,28 @@ jobs:
   r:
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          N=$ANDROID_NDK_LATEST_HOME/sources/third_party
-          ls $N $N/shaderc; cat $N/shaderc/Android.mk | head -80; ls $N/shaderc/third_party 2>&1 | head; cat $N/shaderc/Application.mk 2>&1 | head
-          ls $ANDROID_NDK_LATEST_HOME/shader-tools/*; ls $ANDROID_NDK_LATEST_HOME/sources/third_party/shaderc/libs 2>&1 | head
-          find $N -name "*.a" -o -name "*.so" | head
-          git clone -q --depth 1 --branch 3.3.3 https://github.com/LWJGL/lwjgl3.git l 2>/dev/null; sed -n 1,60p l/modules/lwjgl/vma/src/generated/c/org_lwjgl_util_vma_LibVma.cpp; grep -n "include" l/modules/lwjgl/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp | head; ls l/modules/lwjgl/core/src/main/c | head -30
-          ls l/modules/lwjgl/core/src/generated/c | head -5
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Build
+        run: |
+          set -x
+          NDK=$ANDROID_NDK_LATEST_HOME
+          TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
+          git clone -q --depth 1 https://github.com/LWJGL/lwjgl3.git l 2>/dev/null || true
+          cd l; git fetch -q --depth 1 origin tag 3.3.3 2>/dev/null; git checkout -q 3.3.3 2>&1 | tail -1; cd ..
+          L=l/modules/lwjgl
+          grep -n "VMA_\|define" $L/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp | head -20
+          mkdir -p out/vma && cd out/vma
+          $TC/aarch64-linux-android26-clang++ -shared -fPIC -O2 -std=c++17 -static-libstdc++ \
+            -I../../$L/core/src/main/c -I../../$L/core/src/main/c/linux -I../../$L/vma/src/main/c \
+            -I$JAVA_HOME/include -I$JAVA_HOME/include/linux \
+            -DVMA_STATIC_VULKAN_FUNCTIONS=0 -DVMA_DYNAMIC_VULKAN_FUNCTIONS=0 \
+            ../../$L/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp ../../$L/vma/src/generated/c/org_lwjgl_util_vma_LibVma.cpp \
+            -o liblwjgl_vma.so -Wl,--no-undefined 2>&1 | tail -40
+          ls -la; $TC/llvm-readelf -d liblwjgl_vma.so | grep NEEDED; $TC/llvm-nm -D --undefined-only liblwjgl_vma.so | head -40
+          cd ../..
+          S=$NDK/sources/third_party/shaderc
+          mkdir -p sc && cd sc
+          ls $S/third_party/glslang | head -3; ls $S/third_party/spirv-tools | head -3
+          $NDK/ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=$S/Android.mk NDK_APPLICATION_MK=/dev/null APP_ABI=arm64-v8a APP_STL=c++_static APP_PLATFORM=android-26 NDK_OUT=./o NDK_LIBS_OUT=./libs libshaderc_combined -j4 2>&1 | tail -30
+          find . -name "libshaderc*.a" | head
