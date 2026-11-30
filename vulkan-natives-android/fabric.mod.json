@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "robin-vulkan-natives",
+  "version": "1.0.0",
+  "name": "Robin Vulkan Android Natives",
+  "description": "Android arm64 natives (VMA + shaderc) for VulkanMod's LWJGL on Android launchers.",
+  "authors": ["Robin"],
+  "environment": "client",
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.11" }
+}

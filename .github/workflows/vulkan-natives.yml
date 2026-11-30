@@ -1,0 +1,64 @@
+name: Vulkan Android natives
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain info
+        run: |
+          echo "NDK=$ANDROID_NDK_LATEST_HOME"; ls $ANDROID_NDK_LATEST_HOME | head
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build cmake python3 zip >/dev/null
+      - name: Build VMA (LWJGL 3.3.3 generated bindings)
+        run: |
+          set -e
+          git clone -q --depth 1 --branch 3.3.3 https://github.com/LWJGL/lwjgl3.git /tmp/lwjgl3
+          TC=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64
+          C=/tmp/lwjgl3/modules/lwjgl
+          mkdir -p out/vma out/shaderc
+          INC="-I$C/core/src/main/c -I$C/core/src/main/c/linux -I$C/vma/src/main/c -DLWJGL_LINUX -DLWJGL_arm64"
+          $TC/bin/aarch64-linux-android26-clang -c -fPIC -O2 $INC $C/core/src/main/c/common_tools.c -o /tmp/ct.o
+          $TC/bin/aarch64-linux-android26-clang++ -std=c++17 -shared -fPIC -O2 $INC \
+            $C/vma/src/generated/c/org_lwjgl_util_vma_LibVma.cpp $C/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp /tmp/ct.o \
+            -static-libstdc++ -Wl,-z,max-page-size=16384 -o out/vma/liblwjgl_vma.so
+          $TC/bin/llvm-strip out/vma/liblwjgl_vma.so
+          ls -la out/vma
+          echo "--- undefined symbols (vma):"; $TC/bin/llvm-nm -D --undefined-only out/vma/liblwjgl_vma.so
+      - name: Build shaderc
+        run: |
+          set -e
+          git clone -q --depth 1 --branch v2024.3 https://github.com/google/shaderc.git /tmp/shaderc
+          cd /tmp/shaderc && python3 utils/git-sync-deps >/dev/null
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+            -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON -DSHADERC_SKIP_COPYRIGHT_CHECK=ON \
+            -DSHADERC_SKIP_INSTALL=ON -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
+          cmake --build build --target shaderc_shared -j4
+          find build -name "libshaderc_shared.so"
+          cp $(find build -name "libshaderc_shared.so" | head -1) $GITHUB_WORKSPACE/out/shaderc/liblwjgl_shaderc.so
+          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip $GITHUB_WORKSPACE/out/shaderc/liblwjgl_shaderc.so
+          ls -la $GITHUB_WORKSPACE/out/shaderc
+          echo "--- shaderc exports:"; $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm -D --defined-only $GITHUB_WORKSPACE/out/shaderc/liblwjgl_shaderc.so | grep -c " shaderc_"
+          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -d $GITHUB_WORKSPACE/out/shaderc/liblwjgl_shaderc.so | grep NEEDED
+      - name: Package mod jar
+        run: |
+          set -e
+          mkdir -p pkg/linux/arm64/org/lwjgl/vma pkg/linux/arm64/org/lwjgl/shaderc
+          cp out/vma/liblwjgl_vma.so pkg/linux/arm64/org/lwjgl/vma/
+          cp out/shaderc/liblwjgl_shaderc.so pkg/linux/arm64/org/lwjgl/shaderc/
+          cp vulkan-natives-android/fabric.mod.json pkg/
+          (cd pkg && zip -qr ../robin-vulkan-natives-1.0.0.jar .)
+          unzip -l robin-vulkan-natives-1.0.0.jar
+      - uses: actions/upload-artifact@v4
+        with: { name: robin-vulkan-natives, path: robin-vulkan-natives-1.0.0.jar }
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete vulkan-natives-1.21.11 --cleanup-tag --yes || true
+          gh release create vulkan-natives-1.21.11 robin-vulkan-natives-1.0.0.jar --title "Robin Vulkan Android natives" --notes "Android arm64 natives (VMA + shaderc) for VulkanMod on Android launchers. Drop into mods next to VulkanMod. Untested."
