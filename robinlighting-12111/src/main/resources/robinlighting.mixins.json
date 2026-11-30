@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.robin.lighting.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["BlockModelRendererMixin", "LightmapCacheAccessor"],
+  "injectors": { "defaultRequire": 1 }
+}
