@@ -27,5 +27,7 @@ jobs:
           S=$NDK/sources/third_party/shaderc
           mkdir -p sc && cd sc
           ls $S/third_party/glslang | head -3; ls $S/third_party/spirv-tools | head -3
-          $NDK/ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=$S/Android.mk NDK_APPLICATION_MK=/dev/null APP_ABI=arm64-v8a APP_STL=c++_static APP_PLATFORM=android-26 NDK_OUT=./o NDK_LIBS_OUT=./libs libshaderc_combined -j4 2>&1 | grep -v 'warning\|note:' | tail -25
-          find . -name "libshaderc*.a" | head
+          $NDK/ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=$S/Android.mk NDK_APPLICATION_MK=/dev/null APP_ABI=arm64-v8a APP_STL=c++_static APP_PLATFORM=android-26 NDK_OUT=./o NDK_LIBS_OUT=./libs libshaderc_combined -j4 > nb.log 2>&1; echo EXIT=$?
+          grep -n -i " error\|\*\*\*\|No rule\|cannot" nb.log | head -20
+          tail -8 nb.log | cut -c1-300
+          find . -name "*.a" | head -20
