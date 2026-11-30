@@ -50,6 +50,7 @@ jobs:
             -DSPIRV_CROSS_SHARED=ON -DSPIRV_CROSS_STATIC=OFF -DSPIRV_CROSS_CLI=OFF -DSPIRV_CROSS_ENABLE_TESTS=OFF
           cmake --build sx -j"$(nproc)"
           find sx -name 'libspirv-cross-c-shared.so' -exec cp {} "$RES/spvc/libspirv-cross.so" \;
+          for f in $(find "$RES" -name '*.so'); do "$TC/bin/llvm-strip" --strip-unneeded $f; done
           for f in $(find "$RES" -name '*.so'); do echo "== $f"; ls -la $f; "$TC/bin/llvm-readelf" -d $f | grep -E 'NEEDED|SONAME'; done
           nm -D --defined-only "$RES/shaderc/libshaderc.so" | grep -c shaderc_ || true
           "$TC/bin/llvm-nm" -D --defined-only "$RES/vma/liblwjgl_vma.so" | grep -E "Java_org_lwjgl_util_vma_Vma_nvmaCreateAllocator|setupMalloc"
