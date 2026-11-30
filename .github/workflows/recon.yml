@@ -16,9 +16,9 @@ jobs:
         working-directory: totemtweak-12111
         run: |
           J=$(find . -name "minecraft-merged*1.21.11*.jar" 2>/dev/null | grep -v sources | head -1)
-          for c in net.minecraft.client.render.block.BlockModelRenderer 'net.minecraft.client.render.block.BlockModelRenderer$AmbientOcclusionCalculator' 'net.minecraft.client.render.block.BlockModelRenderer$LightmapCache' 'net.minecraft.client.render.block.BlockModelRenderer$AmbientOcclusionCalculator$1'; do
-            echo "##### $c"; javap -p -cp "$J" "$c" 2>&1 | grep -vE "^Compiled" | cut -c1-300 | head -60
-          done
-          echo "##### who calls renderSmooth/renderFlat"; javap -p -c -cp "$J" net.minecraft.client.render.block.BlockModelRenderer | grep -E "^  [a-z].*\(|invoke" | grep -E "renderSmooth|renderFlat|shouldUseAmbient|ambientOcclusion|isAmbient|Option|getAmbient" | cut -c1-260 | head -30
-          echo "##### options"; javap -p -cp "$J" net.minecraft.client.option.GameOptions | grep -iE "ambientOcclusion|getAo" | cut -c1-200
-          javap -p -cp "$J" net.minecraft.client.render.block.BlockRenderManager | cut -c1-200 | head -30
+          B=net.minecraft.client.render.block.BlockModelRenderer
+          echo "##### full sigs"; javap -p -cp "$J" $B | grep -E "renderQuadsFlat|renderQuad\(|renderQuadsSmooth|void renderFlat" | sed 's/net\.minecraft\.//g' | cut -c1-600
+          echo "##### renderQuadsFlat code"; javap -p -c -cp "$J" $B | awk '/private void renderQuadsFlat\(/{p=1} /public static void render\(/{p=0} p' | grep -E "invoke|getfield|putfield|aload|iload|fload|astore|istore|fstore|new |if|goto|return" | sed 's/net\/minecraft\///g' | cut -c1-200 | head -120
+          echo "##### renderQuad code"; javap -p -c -cp "$J" $B | awk '/private void renderQuad\(/{p=1} /private static void getQuadDimensions/{p=0} p' | grep -E "invoke|getfield" | sed 's/net\/minecraft\///g' | cut -c1-200 | head -60
+          echo "##### BakedQuad"; javap -p -cp "$J" net.minecraft.client.render.model.BakedQuad | sed 's/net\.minecraft\.//g' | cut -c1-200
+          echo "##### BrightnessCache"; javap -p -cp "$J" 'net.minecraft.client.render.block.BlockModelRenderer$BrightnessCache' | sed 's/net\.minecraft\.//g' | cut -c1-200
