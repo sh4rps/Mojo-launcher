@@ -5,9 +5,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          echo NDK=$ANDROID_NDK_LATEST_HOME; ls $ANDROID_NDK_LATEST_HOME | head -20
-          git clone -q --depth 1 --branch 3.3.3 https://github.com/LWJGL/lwjgl3.git l
-          cd l; ls; ls modules/lwjgl/vma modules/lwjgl/vma/src 2>&1 | head -20
-          find modules/lwjgl/vma modules/lwjgl/shaderc modules/lwjgl/spvc -type f | head -40
-          find . -name "*.c" -path "*vma*" | head; find . -name "*vma*" -name "*.cpp" -o -name "vk_mem_alloc.h" | head
-          ls $ANDROID_NDK_LATEST_HOME/sources/third_party 2>&1; find $ANDROID_NDK_LATEST_HOME -iname "*shaderc*" | head
+          N=$ANDROID_NDK_LATEST_HOME/sources/third_party
+          ls $N $N/shaderc; cat $N/shaderc/Android.mk | head -80; ls $N/shaderc/third_party 2>&1 | head; cat $N/shaderc/Application.mk 2>&1 | head
+          ls $ANDROID_NDK_LATEST_HOME/shader-tools/*; ls $ANDROID_NDK_LATEST_HOME/sources/third_party/shaderc/libs 2>&1 | head
+          find $N -name "*.a" -o -name "*.so" | head
+          git clone -q --depth 1 --branch 3.3.3 https://github.com/LWJGL/lwjgl3.git l 2>/dev/null; sed -n 1,60p l/modules/lwjgl/vma/src/generated/c/org_lwjgl_util_vma_LibVma.cpp; grep -n "include" l/modules/lwjgl/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp | head; ls l/modules/lwjgl/core/src/main/c | head -30
+          ls l/modules/lwjgl/core/src/generated/c | head -5
