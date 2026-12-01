@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "robinbooster",
+  "version": "${version}",
+  "name": "Robin Booster",
+  "description": "FPS booster for phones: one key cycles Off / Balanced / Max / Potato presets (graphics, clouds, shadows, particles, view distance) and an adaptive controller lowers or raises view distance to hold your target FPS.",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.robin.booster.Booster"] },
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
+}
