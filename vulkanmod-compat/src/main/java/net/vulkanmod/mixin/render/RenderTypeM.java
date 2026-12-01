@@ -54,8 +54,10 @@ public class RenderTypeM implements ExtendedRenderType {
     @Shadow @Final private RenderSetup state;
     @Shadow @Final protected String name;
 
-    @Overwrite
-    public void draw(MeshData meshData) {
+    // Inject+cancel instead of @Overwrite so other mods (e.g. Xaero's Minimap/Xaerolib)
+    // can still mix into RenderType.draw without "merged by RenderTypeM" errors.
+    @Inject(method = "draw(Lcom/mojang/blaze3d/vertex/MeshData;)V", at = @At("HEAD"), cancellable = true)
+    private void vulkanDraw(MeshData meshData, CallbackInfo ci) {
         Matrix4fStack matrix4fStack = RenderSystem.getModelViewStack();
         final var renderSetupAccessor = (RenderSetupAccessor) (Object) this.state;
         Consumer<Matrix4fStack> consumer = renderSetupAccessor.layeringTransform().getModifier();
@@ -123,5 +125,6 @@ public class RenderTypeM implements ExtendedRenderType {
             matrix4fStack.popMatrix();
         }
 
+        ci.cancel();
     }
 }
