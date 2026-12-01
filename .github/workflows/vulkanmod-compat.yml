@@ -16,7 +16,13 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "9.2.1" }
+      - uses: actions/cache@v4
+        id: ncache
+        with:
+          path: vulkanmod-compat/src/main/resources/linux/arm64
+          key: android-natives-v1
       - name: Build Android arm64 natives (VMA, shaderc, SPIRV-Cross)
+        if: steps.ncache.outputs.cache-hit != 'true'
         run: |
           set -e
           NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"

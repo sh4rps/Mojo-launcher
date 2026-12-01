@@ -622,7 +622,8 @@ public class Renderer {
             vkDestroySemaphore(device, imageAvailableSemaphores.get(i), null);
         }
 
-        for (int i = 0; i < swapChain.getImagesNum(); ++i) {
+        // compat: the swapchain may have a different image count after recreate(), use the real list size
+        for (int i = 0; i < renderFinishedSemaphores.size(); ++i) {
             vkDestroySemaphore(device, renderFinishedSemaphores.get(i), null);
         }
     }
