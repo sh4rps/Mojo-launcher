@@ -117,6 +117,26 @@ public class Vulkan {
         }
     }
 
+    /** compat: create a new VkSurfaceKHR for the (possibly re-created) native window after VK_ERROR_SURFACE_LOST_KHR. */
+    public static boolean recreateSurface() {
+        try (MemoryStack stack = stackPush()) {
+            long old = surface;
+            LongBuffer pSurface = stack.longs(VK_NULL_HANDLE);
+            int res = glfwCreateWindowSurface(Instance.instance, window, null, pSurface);
+            if (res != VK_SUCCESS || pSurface.get(0) == VK_NULL_HANDLE) {
+                net.vulkanmod.Initializer.LOGGER.warn("[compat] surface re-creation failed: " + res);
+                return false;
+            }
+            surface = pSurface.get(0);
+            if (old != VK_NULL_HANDLE) KHRSurface.vkDestroySurfaceKHR(Instance.instance, old, null);
+            net.vulkanmod.Initializer.LOGGER.info("[compat] window surface re-created");
+            return true;
+        } catch (Throwable t) {
+            net.vulkanmod.Initializer.LOGGER.warn("[compat] surface re-creation threw: " + t);
+            return false;
+        }
+    }
+
     static void createStagingBuffers() {
         stagingBuffers.updateFrameCount(Renderer.getFramesNum());
     }

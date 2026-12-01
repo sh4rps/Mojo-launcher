@@ -54,6 +54,8 @@ public class Renderer {
     private static VkDevice device;
 
     private static boolean swapChainUpdate = false;
+    /** compat: set when Android destroyed the window surface (app minimized); the surface is recreated before the next frame */
+    private static boolean surfaceLost = false;
 
     public static void initRenderer() {
         INSTANCE = new Renderer();
@@ -278,12 +280,18 @@ public class Renderer {
                 if (vkResult == VK_SUBOPTIMAL_KHR || vkResult == VK_ERROR_OUT_OF_DATE_KHR || swapChainUpdate) {
                     swapChainUpdate = true;
                 }
+                else if (vkResult == -1000000000 /* VK_ERROR_SURFACE_LOST_KHR */) {
+                    surfaceLost = true;
+                    swapChainUpdate = true;
+                }
                 else if (vkResult != VK_SUCCESS) {
                     throw new RuntimeException("Cannot acquire next swap chain image: %s".formatted(VkResult.decode(vkResult)));
                 }
 
-                imageIndex = pImageIndex.get(0);
-                swapChain.setAcquired(true);
+                if (!surfaceLost) {
+                    imageIndex = pImageIndex.get(0);
+                    swapChain.setAcquired(true);
+                }
             }
 
             this.beginMainRenderPass(stack);
@@ -402,7 +410,12 @@ public class Renderer {
 
                 vkResult = vkQueuePresentKHR(DeviceManager.getPresentQueue().vkQueue(), presentInfo);
 
-                if (vkResult == VK_ERROR_OUT_OF_DATE_KHR || vkResult == VK_SUBOPTIMAL_KHR || swapChainUpdate) {
+                if (vkResult == -1000000000 /* VK_ERROR_SURFACE_LOST_KHR */) {
+                    surfaceLost = true;
+                    swapChainUpdate = true;
+                    swapChain.setAcquired(false);
+                    return;
+                } else if (vkResult == VK_ERROR_OUT_OF_DATE_KHR || vkResult == VK_SUBOPTIMAL_KHR || swapChainUpdate) {
                     swapChainUpdate = true;
                     return;
                 } else if (vkResult != VK_SUCCESS) {
@@ -574,7 +587,30 @@ public class Renderer {
         mainCommandBuffers.forEach(commandBuffer -> vkResetCommandBuffer(commandBuffer, 0));
         recordingCmds = false;
 
-        swapChain.recreate();
+        if (surfaceLost) {
+            // compat: Android destroyed the ANativeWindow (minimize). Free the swapchain, then build a new surface.
+            swapChain.releaseSwapChain();
+            boolean ok = Vulkan.recreateSurface();
+            if (ok) {
+                surfaceLost = false;
+            }
+            else {
+                // window not back yet: stay in "no images" state and try again next frame
+                try { Thread.sleep(50); } catch (InterruptedException ignored) { }
+                swapChainUpdate = true;
+            }
+        }
+
+        if (!surfaceLost) {
+            try {
+                swapChain.recreate();
+            } catch (RuntimeException e) {
+                Initializer.LOGGER.warn("[compat] swapchain recreate failed, retrying: " + e);
+                swapChain.releaseSwapChain();
+                surfaceLost = true;
+                swapChainUpdate = true;
+            }
+        }
 
         //Semaphores need to be recreated in order to make them unsignaled
         destroySyncObjects();

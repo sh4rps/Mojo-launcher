@@ -53,6 +53,26 @@ public class SwapChain extends Framebuffer {
         recreate();
     }
 
+    /** compat: destroy swapchain objects and go to the "no images" state (used when the surface is lost). */
+    public void releaseSwapChain() {
+        VkDevice device = Vulkan.getVkDevice();
+        if (this.depthAttachment != null) {
+            this.depthAttachment.free();
+            this.depthAttachment = null;
+        }
+        if (!DYNAMIC_RENDERING) {
+            this.FBO_map.forEach((pass, framebuffers) -> Arrays.stream(framebuffers).forEach(id -> vkDestroyFramebuffer(getVkDevice(), id, null)));
+            this.FBO_map.clear();
+        }
+        if (this.swapChainId != VK_NULL_HANDLE) {
+            this.swapChainImages.forEach(image -> vkDestroyImageView(device, image.getImageView(), null));
+            vkDestroySwapchainKHR(device, this.swapChainId, null);
+            this.swapChainId = VK_NULL_HANDLE;
+        }
+        this.hasImages = false;
+        this.acquired = false;
+    }
+
     public void recreate() {
         if (this.depthAttachment != null) {
             this.depthAttachment.free();
