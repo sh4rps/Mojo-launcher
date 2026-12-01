@@ -29,4 +29,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete robinbooster-1.21.11 --cleanup-tag --yes || true
-          gh release create robinbooster-1.21.11 boosterfps-12111/build/libs/robinbooster-*.jar --title "Robin Booster 1.21.11" --notes "Robin Booster 1.0 for Minecraft 1.21.11 Fabric (untested on device). ] key cycles Off/Balanced/Max/Potato: fast graphics, no clouds/shadows, fewer particles, lower view distance, unlimited FPS cap; adaptive mode lowers/raises view distance to hold targetFps. Your own settings are restored when Off. Config: config/robinbooster.properties. Needs Fabric API."
+          gh release create robinbooster-1.21.11 boosterfps-12111/build/libs/robinbooster-*.jar --title "Robin Booster 1.21.11" --notes "Robin Booster 1.0 for Minecraft 1.21.11 Fabric (untested on device). ] key cycles Off/Balanced/Max/Potato: smooth lighting off, no clouds/shadows, fewer particles, lower view distance, unlimited FPS cap; adaptive mode lowers/raises view distance to hold targetFps. Your own settings are restored when Off. Config: config/robinbooster.properties. Needs Fabric API."

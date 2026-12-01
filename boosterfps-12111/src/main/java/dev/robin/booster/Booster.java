@@ -7,7 +7,6 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.CloudRenderMode;
 import net.minecraft.client.option.GameOptions;
-import net.minecraft.client.option.GraphicsMode;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.particle.ParticlesMode;
 import net.minecraft.text.Text;
@@ -37,8 +36,8 @@ public class Booster implements ClientModInitializer {
     private static boolean saved;
     private static int oView, oSim, oMip, oBlend, oMaxFps;
     private static double oEntDist;
-    private static GraphicsMode oGfx; private static CloudRenderMode oCloud; private static ParticlesMode oPart;
-    private static boolean oShadows, oVsync;
+    private static CloudRenderMode oCloud; private static ParticlesMode oPart;
+    private static boolean oShadows, oVsync, oAo;
 
     private static int curView;      // view distance the controller is currently using
     private static int tick, cooldown;
@@ -70,9 +69,9 @@ public class Booster implements ClientModInitializer {
         oView = o.getViewDistance().getValue(); oSim = o.getSimulationDistance().getValue();
         oMip = o.getMipmapLevels().getValue(); oBlend = o.getBiomeBlendRadius().getValue();
         oMaxFps = o.getMaxFps().getValue(); oEntDist = o.getEntityDistanceScaling().getValue();
-        oGfx = o.getGraphicsMode().getValue(); oCloud = o.getCloudRenderMode().getValue();
+        oCloud = o.getCloudRenderMode().getValue();
         oPart = o.getParticles().getValue(); oShadows = o.getEntityShadows().getValue();
-        oVsync = o.getEnableVsync().getValue();
+        oVsync = o.getEnableVsync().getValue(); oAo = o.getAo().getValue();
     }
 
     static void apply(MinecraftClient mc) {
@@ -83,9 +82,9 @@ public class Booster implements ClientModInitializer {
                 o.getViewDistance().setValue(oView); o.getSimulationDistance().setValue(oSim);
                 o.getMipmapLevels().setValue(oMip); o.getBiomeBlendRadius().setValue(oBlend);
                 o.getMaxFps().setValue(oMaxFps); o.getEntityDistanceScaling().setValue(oEntDist);
-                o.getGraphicsMode().setValue(oGfx); o.getCloudRenderMode().setValue(oCloud);
+                o.getCloudRenderMode().setValue(oCloud);
                 o.getParticles().setValue(oPart); o.getEntityShadows().setValue(oShadows);
-                o.getEnableVsync().setValue(oVsync);
+                o.getEnableVsync().setValue(oVsync); o.getAo().setValue(oAo);
                 saved = false;
             }
             return;
@@ -98,7 +97,7 @@ public class Booster implements ClientModInitializer {
         o.getMipmapLevels().setValue(Math.min(oMip, p[2] == 0 ? 0 : p[2]));
         o.getBiomeBlendRadius().setValue(Math.min(oBlend, p[3]));
         o.getEntityDistanceScaling().setValue(Math.min(oEntDist, p[4] / 100.0));
-        o.getGraphicsMode().setValue(GraphicsMode.FAST);
+        o.getAo().setValue(false);
         o.getCloudRenderMode().setValue(CloudRenderMode.OFF);
         o.getEntityShadows().setValue(false);
         o.getParticles().setValue(level == 1 ? ParticlesMode.DECREASED : ParticlesMode.MINIMAL);
