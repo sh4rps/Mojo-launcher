@@ -1,1 +1,16 @@
-{ "schemaVersion": 1, "id": "vulkanextra", "version": "${version}", "name": "Vulkan Extra", "environment": "client" }
+{
+  "schemaVersion": 1,
+  "id": "vulkanextra",
+  "version": "${version}",
+  "name": "Vulkan Extra",
+  "description": "Sodium-Extra-like toggles for VulkanMod: particles, animations, sky, weather and biome colours.",
+  "authors": ["Robin"],
+  "icon": "assets/vulkanextra/textures/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.robin.vulkanextra.VulkanExtra"],
+    "vulkanmod:mod_settings_registry": ["dev.robin.vulkanextra.VkSettings"]
+  },
+  "mixins": ["vulkanextra.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.11", "java": ">=21", "vulkanmod": "*" }
+}

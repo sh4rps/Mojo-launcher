@@ -1,0 +1,35 @@
+name: Vulkan Extra 1.21.11 build
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish a GitHub release'
+        default: 'true'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "9.2.0" }
+      - name: Build
+        working-directory: vulkanextra-12111
+        run: |
+          mkdir -p libs
+          curl -sL -o libs/VulkanMod-fork.jar "https://github.com/sh4rps/Mojo-launcher/releases/download/vulkanmod-compat-1.21.11/VulkanMod-0.6.8%2B1.21.11-phone-compat5.jar"
+          ls -la libs
+          gradle --no-daemon build
+          ls -la build/libs
+      - uses: actions/upload-artifact@v4
+        with: { name: vulkanextra-jar, path: vulkanextra-12111/build/libs/*.jar }
+      - name: Release
+        if: ${{ github.event.inputs.release == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete vulkanextra-1.21.11 --cleanup-tag --yes || true
+          gh release create vulkanextra-1.21.11 $(ls vulkanextra-12111/build/libs/vulkanextra-*.jar | grep -v sources) --title "Vulkan Extra 1.21.11" --notes "Vulkan Extra 1.0: Sodium-Extra-like toggles inside the VulkanMod settings screen (use with the phone-compat VulkanMod fork): particles (all + per type), animations, sun/moon/stars, rain and snow, biome colours. Untested on device."
