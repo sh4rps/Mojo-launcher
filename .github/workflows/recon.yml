@@ -1,33 +1,20 @@
-name: Recon natives
+name: Recon mojmap
 on: workflow_dispatch
 jobs:
   r:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
-      - name: Build
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "9.2.0" }
+      - name: Recon
+        working-directory: vulkanextra-12111
         run: |
-          set -x
-          NDK=$ANDROID_NDK_LATEST_HOME
-          TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
-          git clone -q --depth 1 https://github.com/LWJGL/lwjgl3.git l 2>/dev/null || true
-          cd l; git fetch -q --depth 1 origin tag 3.3.3 2>/dev/null; git checkout -q 3.3.3 2>&1 | tail -1; cd ..
-          L=l/modules/lwjgl
-          grep -n "VMA_\|define" $L/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp | head -20
-          mkdir -p out/vma && cd out/vma
-          $TC/aarch64-linux-android26-clang++ -shared -fPIC -O2 -std=c++17 -static-libstdc++ \
-            -I../../$L/core/src/main/c -I../../$L/core/src/main/c/linux -I../../$L/vma/src/main/c \
-            -I$JAVA_HOME/include -I$JAVA_HOME/include/linux \
-            -w -D'ENABLE_WARNINGS()=' -D'DISABLE_WARNINGS()=' -D'DISABLE_WARNINGS_GCC()=' \
-            ../../$L/vma/src/generated/c/org_lwjgl_util_vma_Vma.cpp ../../$L/vma/src/generated/c/org_lwjgl_util_vma_LibVma.cpp \
-            -o liblwjgl_vma.so -Wl,--no-undefined 2>&1 | grep -v 'note:\|warning' | head -40
-          ls -la; $TC/llvm-readelf -d liblwjgl_vma.so | grep NEEDED; $TC/llvm-nm -D --undefined-only liblwjgl_vma.so | head -40
-          cd ../..
-          S=$NDK/sources/third_party/shaderc
-          mkdir -p sc && cd sc
-          ls $S/third_party/glslang | head -3; ls $S/third_party/spirv-tools | head -3
-          $NDK/ndk-build NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=$S/Android.mk NDK_APPLICATION_MK=/dev/null APP_ABI=arm64-v8a APP_STL=c++_static APP_PLATFORM=android-26 NDK_OUT=./o NDK_LIBS_OUT=./libs libshaderc_combined -j4 > nb.log 2>&1; echo EXIT=$?
-          grep -n -i " error\|\*\*\*\|No rule\|cannot" nb.log | head -20
-          tail -8 nb.log | cut -c1-300
-          find . -name "*.a" | head -20
+          curl -sL -o libs/VulkanMod-fork.jar "https://github.com/sh4rps/Mojo-launcher/releases/download/vulkanmod-compat-1.21.11/VulkanMod-0.6.8%2B1.21.11-phone-compat5.jar"
+          gradle --no-daemon build > b.log 2>&1 || tail -30 b.log
+          J=$(find ~/.gradle ~/.cache -name 'minecraft-merged*.jar' 2>/dev/null | grep -i -v sources | head -3); echo "$J"
+          M=$(echo "$J" | head -1)
+          unzip -l $M | grep -E "ParticleEngine|SpriteContents|SpriteTicker|Sky|BiomeColors|WeatherEffect|CloudRenderer|FogRenderer" | awk '{print $4}' | head -60
+          for c in net.minecraft.client.particle.ParticleEngine net.minecraft.client.renderer.texture.SpriteContents 'net.minecraft.client.renderer.texture.SpriteContents$Ticker' net.minecraft.client.renderer.texture.SpriteTicker net.minecraft.client.renderer.SkyRenderer net.minecraft.client.renderer.WeatherEffectRenderer net.minecraft.client.renderer.LevelRenderer net.minecraft.client.renderer.FogRenderer net.minecraft.client.renderer.fog.FogRenderer net.minecraft.client.renderer.CloudRenderer net.minecraft.client.renderer.state.SkyRenderState net.minecraft.client.color.block.BlockTintSources net.minecraft.client.renderer.BiomeColors net.minecraft.world.level.BlockAndTintGetter net.minecraft.client.multiplayer.ClientLevel net.minecraft.world.level.Level; do echo "=== $c"; javap -p -cp $M "$c" 2>&1 | grep -v "^Compiled" | head -80; done

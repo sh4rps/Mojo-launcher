@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "id": "vulkanextra", "version": "${version}", "name": "Vulkan Extra", "environment": "client" }
