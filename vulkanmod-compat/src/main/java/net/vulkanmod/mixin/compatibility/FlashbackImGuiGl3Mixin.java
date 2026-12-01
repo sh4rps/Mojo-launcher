@@ -11,8 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * compat: Flashback (1.21.x) draws its editor UI with a raw OpenGL ImGui backend. VulkanMod has no OpenGL context,
  * so the first glGetString() kills the JVM ("FATAL ERROR in native method: No context is current").
- * This turns that backend into a no-op: the game survives and replays can still be recorded/played,
- * but the Flashback editor UI is not drawn while VulkanMod is the renderer.
+ * The GL backend is cancelled and its font/draw calls are routed to {@link net.vulkanmod.compat.FlashbackVkImGui}.
  */
 @Mixin(targets = "com.moulberry.flashback.editor.ui.CustomImGuiImplGl3", remap = false)
 public class FlashbackImGuiGl3Mixin {
@@ -21,7 +20,7 @@ public class FlashbackImGuiGl3Mixin {
     private static void compat$warn() {
         if (!compat$warned) {
             compat$warned = true;
-            LogManager.getLogger("VulkanMod").warn("[compat] Flashback's OpenGL ImGui backend is disabled (VulkanMod has no OpenGL context). Editor UI will not be drawn.");
+            LogManager.getLogger("VulkanMod").warn("[compat] Flashback's OpenGL ImGui backend is replaced by a Vulkan one (VulkanMod has no OpenGL context).");
         }
     }
 
@@ -38,10 +37,16 @@ public class FlashbackImGuiGl3Mixin {
     private void compat$newFrame(CallbackInfo ci) { ci.cancel(); }
 
     @Inject(method = "renderDrawData", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
-    private void compat$render(@Coerce Object drawData, CallbackInfo ci) { ci.cancel(); }
+    private void compat$render(@Coerce Object drawData, CallbackInfo ci) {
+        net.vulkanmod.compat.FlashbackVkImGui.render(drawData);
+        ci.cancel();
+    }
 
     @Inject(method = "updateFontsTexture", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
-    private void compat$fonts(CallbackInfo ci) { ci.cancel(); }
+    private void compat$fonts(CallbackInfo ci) {
+        net.vulkanmod.compat.FlashbackVkImGui.updateFonts();
+        ci.cancel();
+    }
 
     @Inject(method = "destroyFontsTexture", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private void compat$destroyFonts(CallbackInfo ci) { ci.cancel(); }

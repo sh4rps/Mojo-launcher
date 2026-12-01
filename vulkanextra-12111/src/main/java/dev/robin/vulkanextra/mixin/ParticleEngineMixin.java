@@ -9,6 +9,7 @@ import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.IdentityHashMap;
@@ -32,5 +33,22 @@ public class ParticleEngineMixin {
             }
             if (!Cfg.on(g)) cir.setReturnValue(null);
         } catch (Throwable ignored) { }
+    }
+
+    // Block break / block hit particles are added directly (they never go through createParticle).
+    @Inject(method = "destroy", at = @At("HEAD"), cancellable = true, require = 0)
+    private void vulkanextra$destroy(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state, CallbackInfo ci) {
+        try { if (!Cfg.on("particles") || !Cfg.on("p_block")) ci.cancel(); } catch (Throwable ignored) { }
+    }
+
+    @Inject(method = "crack", at = @At("HEAD"), cancellable = true, require = 0)
+    private void vulkanextra$crack(net.minecraft.core.BlockPos pos, net.minecraft.core.Direction dir, CallbackInfo ci) {
+        try { if (!Cfg.on("particles") || !Cfg.on("p_block")) ci.cancel(); } catch (Throwable ignored) { }
+    }
+
+    // Catch-all: with the master switch off, nothing else may enter the engine either.
+    @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V", at = @At("HEAD"), cancellable = true, require = 0)
+    private void vulkanextra$add(Particle particle, CallbackInfo ci) {
+        try { if (!Cfg.on("particles")) ci.cancel(); } catch (Throwable ignored) { }
     }
 }
