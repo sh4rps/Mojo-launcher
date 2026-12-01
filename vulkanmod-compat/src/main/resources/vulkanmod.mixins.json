@@ -21,6 +21,7 @@
     "chunk.ViewAreaM",
     "chunk.VisibilitySetMixin",
 
+    "compatibility.FlashbackImGuiGl3Mixin",
     "compatibility.gl.GL11M",
     "compatibility.gl.GL14M",
     "compatibility.gl.GL15M",
