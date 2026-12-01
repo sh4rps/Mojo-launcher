@@ -14,7 +14,8 @@ jobs:
         run: |
           mkdir -p libs; curl -sL -o libs/VulkanMod-fork.jar "https://github.com/sh4rps/Mojo-launcher/releases/download/vulkanmod-compat-1.21.11/VulkanMod-0.6.8%2B1.21.11-phone-compat5.jar"
           gradle --no-daemon build > b.log 2>&1 || tail -30 b.log
-          J=$(find ~/.gradle ~/.cache -name 'minecraft-merged*.jar' 2>/dev/null | grep -i -v sources | head -3); echo "$J"
-          M=$(echo "$J" | head -1)
+          M=""
+          for j in $(find ~/.gradle -name '*.jar' -size +5M 2>/dev/null | grep -v -i "sources\|essential\|gradle-" ); do if unzip -l $j 2>/dev/null | grep -q "net/minecraft/client/particle/ParticleEngine.class"; then M=$j; echo "FOUND $j"; fi; done
+          M=$(echo "$M" | tail -1)
           unzip -l $M | grep -E "ParticleEngine|SpriteContents|SpriteTicker|Sky|BiomeColors|WeatherEffect|CloudRenderer|FogRenderer" | awk '{print $4}' | head -60
           for c in net.minecraft.client.particle.ParticleEngine net.minecraft.client.renderer.texture.SpriteContents 'net.minecraft.client.renderer.texture.SpriteContents$Ticker' net.minecraft.client.renderer.texture.SpriteTicker net.minecraft.client.renderer.SkyRenderer net.minecraft.client.renderer.WeatherEffectRenderer net.minecraft.client.renderer.LevelRenderer net.minecraft.client.renderer.FogRenderer net.minecraft.client.renderer.fog.FogRenderer net.minecraft.client.renderer.CloudRenderer net.minecraft.client.renderer.state.SkyRenderState net.minecraft.client.color.block.BlockTintSources net.minecraft.client.renderer.BiomeColors net.minecraft.world.level.BlockAndTintGetter net.minecraft.client.multiplayer.ClientLevel net.minecraft.world.level.Level; do echo "=== $c"; javap -p -cp $M "$c" 2>&1 | grep -v "^Compiled" | head -80; done
