@@ -12,7 +12,7 @@ jobs:
       - name: Recon
         working-directory: vulkanextra-12111
         run: |
-          curl -sL -o libs/VulkanMod-fork.jar "https://github.com/sh4rps/Mojo-launcher/releases/download/vulkanmod-compat-1.21.11/VulkanMod-0.6.8%2B1.21.11-phone-compat5.jar"
+          mkdir -p libs; curl -sL -o libs/VulkanMod-fork.jar "https://github.com/sh4rps/Mojo-launcher/releases/download/vulkanmod-compat-1.21.11/VulkanMod-0.6.8%2B1.21.11-phone-compat5.jar"
           gradle --no-daemon build > b.log 2>&1 || tail -30 b.log
           J=$(find ~/.gradle ~/.cache -name 'minecraft-merged*.jar' 2>/dev/null | grep -i -v sources | head -3); echo "$J"
           M=$(echo "$J" | head -1)
