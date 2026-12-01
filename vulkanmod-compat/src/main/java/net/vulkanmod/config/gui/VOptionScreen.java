@@ -225,22 +225,35 @@ public class VOptionScreen extends Screen {
 
         int width = VGuiConstants.PAGE_BUTTON_WIDTH;
         int j = 0;
+
+        // compat: the page column has no scrolling, so on small (phone) screens extra mods' pages ended up below the
+        // screen edge. Shrink header/button heights until every entry fits.
+        int totalPages = 0;
+        for (var e : this.modSettingsEntries) totalPages += e.getPages().size();
+        int need = this.modSettingsEntries.size() * 28 + totalPages * VGuiConstants.WIDGET_HEIGHT;
+        int avail = this.height - 8;
+        float ratio = need > avail ? (float) avail / need : 1.0f;
+        int headerH = Math.max(12, (int) (28 * ratio));
+        int buttonH = Math.max(12, (int) (VGuiConstants.WIDGET_HEIGHT * ratio));
+        net.vulkanmod.Initializer.LOGGER.info("[compat] settings screen: " + this.modSettingsEntries.size() + " mod entries, "
+                + totalPages + " pages, screen height " + this.height + ", column needs " + need + ", ratio " + ratio);
+
         for (var modEntry : this.modSettingsEntries) {
-            ModIconWidget iconWidget = new ModIconWidget(modEntry.modName, modEntry.getIcon(), x, y, width, 28);
+            ModIconWidget iconWidget = new ModIconWidget(modEntry.modName, modEntry.getIcon(), x, y, width, headerH);
             this.iconWidgets.add(iconWidget);
             this.addWidget(iconWidget);
-            y += 28;
+            y += headerH;
 
             var pages = modEntry.getPages();
             for (OptionPage page : pages) {
                 final int finalIdx = j;
-                VButtonWidget widget = new VButtonWidget(x, y, width, VGuiConstants.WIDGET_HEIGHT, Component.nullToEmpty(page.name), button -> this.setOptionList(finalIdx));
+                VButtonWidget widget = new VButtonWidget(x, y, width, buttonH, Component.nullToEmpty(page.name), button -> this.setOptionList(finalIdx));
                 widget.setTextLayout(false, 12);
                 this.buttons.add(widget);
                 this.pageButtons.add(widget);
                 this.addWidget(widget);
 
-                y += VGuiConstants.WIDGET_HEIGHT;
+                y += buttonH;
                 j++;
             }
         }
