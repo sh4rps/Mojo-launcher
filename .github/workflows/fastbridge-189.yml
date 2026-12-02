@@ -1,0 +1,32 @@
+name: FastBridge 1.8.9 build
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish a GitHub release'
+        default: 'true'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "7.6.4" }
+      - name: Build
+        working-directory: fastbridge-189
+        run: |
+          gradle --no-daemon build
+          ls -la build/libs
+      - uses: actions/upload-artifact@v4
+        with: { name: fastbridge-jar, path: fastbridge-189/build/libs/fastbridge-1.0.0.jar }
+      - name: Release
+        if: ${{ github.event.inputs.release == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete fastbridge-1.8.9 --cleanup-tag --yes || true
+          gh release create fastbridge-1.8.9 fastbridge-189/build/libs/fastbridge-1.0.0.jar --title "Robin FastBridge 1.8.9 Forge" --notes "FastBridge 1.0 for Minecraft 1.8.9 Forge (untested in game). G toggles. Hold W (walk, sprint or jump) with blocks in hand: when the floor ahead is missing it turns the player to a face it can really hit, places the block with the normal packet, then restores your view. Watches placed blocks and pauses 2s if the server removes one (no ghost blocks). Most anticheats ban this kind of scaffold."

@@ -1,0 +1,8 @@
+[{
+  "modid": "fastbridge",
+  "name": "Robin FastBridge",
+  "description": "Bridge assist: while you walk or jump forward it briefly turns back to place blocks (telly-bridge style) and puts your view back. Press G to toggle.",
+  "version": "${version}",
+  "mcversion": "1.8.9",
+  "authorList": ["Robin"]
+}]
