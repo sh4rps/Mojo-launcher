@@ -130,6 +130,7 @@ public final class FlashbackVkImGui {
             Minecraft.getInstance().getTextureManager().register(FONT_ID, fontTexture);
             ensureTypes();
 
+            LOG.info("[compat] Flashback Vulkan ImGui: font atlas " + width + "x" + height + " uploaded");
             Class<?> p = mSetTexId.getParameterTypes()[0];
             mSetTexId.invoke(atlas, p == long.class ? (Object) FONT_TEX_ID : (Object) (int) FONT_TEX_ID);
         } catch (Throwable t) {
@@ -137,8 +138,16 @@ public final class FlashbackVkImGui {
         }
     }
 
+    private static boolean loggedFirst, loggedDraw;
+    private static int lazyTries;
+
     public static void render(Object drawData) {
-        if (broken || fontTexture == null) return;
+        if (broken) return;
+        if (fontTexture == null) {
+            // Flashback may have built its fonts before our hook ran: build the texture now
+            if (lazyTries++ < 5) updateFonts();
+            if (fontTexture == null) return;
+        }
         try {
             initRefl();
             int listCount = (int) mListCount.invoke(drawData);
@@ -146,6 +155,10 @@ public final class FlashbackVkImGui {
             float sx = (float) mScaleX.invoke(drawData), sy = (float) mScaleY.invoke(drawData);
             float ox = (float) mPosX.invoke(drawData), oy = (float) mPosY.invoke(drawData);
             int fbW = (int) (dw * sx), fbH = (int) (dh * sy);
+            if (!loggedFirst) {
+                loggedFirst = true;
+                LOG.info("[compat] Flashback Vulkan ImGui: first render call, lists=" + listCount + " display=" + dw + "x" + dh + " scale=" + sx + "x" + sy);
+            }
             if (fbW <= 0 || fbH <= 0 || listCount <= 0) return;
             int vertSize = (int) mSizeVert.invoke(null), idxSize = (int) mSizeIdx.invoke(null);
 
@@ -197,6 +210,7 @@ public final class FlashbackVkImGui {
                             if (mesh == null) continue;
                             RenderSystem.enableScissorForRenderTypeDraws(x0, fbH - y1, x1 - x0, y1 - y0);
                             fontType.draw(mesh);
+                            if (!loggedDraw) { loggedDraw = true; LOG.info("[compat] Flashback Vulkan ImGui: first draw ok (" + tris + " tris)"); }
                         } finally {
                             RenderSystem.disableScissorForRenderTypeDraws();
                         }
