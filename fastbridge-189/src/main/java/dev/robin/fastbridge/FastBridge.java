@@ -42,6 +42,10 @@ public class FastBridge {
 
     private int floorY = Integer.MIN_VALUE;   // y of the block under the feet when last on the ground
     private int cooldown = 0;                 // ticks to stay paused
+    private int gap = 0;                      // extra ticks between placements (grows when a server rejects blocks)
+    private int sinceLast = 99;
+    private int goodPlacements = 0;
+    private boolean held2;                    // movement keys are held off this tick (waiting for a block to be confirmed)
     private final List<int[]> pending = new ArrayList<int[]>(); // {x,y,z,age}
 
     // active plan for this tick
@@ -49,7 +53,7 @@ public class FastBridge {
     private BlockPos planTarget, planNeighbor;
     private EnumFacing planFace;
     private float realYaw, realPitch, realPrevYaw, realPrevPitch;
-    private boolean wasSprinting;
+    private boolean wasSprinting, wasHeld;
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent e) {
@@ -88,6 +92,10 @@ public class FastBridge {
             boolean moving = anyMoveKey();
             driveJump(p, blocks && moving);
             if (floorY == Integer.MIN_VALUE || !blocks || !moving) return;
+            sinceLast++;
+            // never step onto blocks the server has not confirmed yet: that is what drops you into the void
+            if (p.onGround && !supported(p)) { setKeys(false); held2 = true; return; }
+            if (sinceLast <= gap) return;
             if (!plan(p)) return;
 
             // remember the real view, turn the player, and hold the movement keys for this one tick
@@ -97,17 +105,22 @@ public class FastBridge {
             p.rotationYaw = planYaw; p.rotationPitch = planPitch;
             p.prevRotationYaw = planYaw; p.prevRotationPitch = planPitch;
             setKeys(false);
+            wasHeld = true;
             active = true;
-        } else if (active) {
-            // END: the rotation packet for this tick has already been sent -> place now
-            active = false;
-            try {
-                place(p);
-            } finally {
-                p.rotationYaw = realYaw; p.rotationPitch = realPitch;
-                p.prevRotationYaw = realPrevYaw; p.prevRotationPitch = realPrevPitch;
-                setKeys(true);
-                if (wasSprinting && isKeyDown(mc.gameSettings.keyBindForward)) p.setSprinting(true);
+        } else {
+            if (active) {
+                // END: the rotation packet for this tick has already been sent -> place now
+                active = false;
+                try {
+                    place(p);
+                } finally {
+                    p.rotationYaw = realYaw; p.rotationPitch = realPitch;
+                    p.prevRotationYaw = realPrevYaw; p.prevRotationPitch = realPrevPitch;
+                    if (wasSprinting && isKeyDown(mc.gameSettings.keyBindForward)) p.setSprinting(true);
+                }
+            }
+            {
+                if (held2 || wasHeld) { held2 = false; wasHeld = false; setKeys(true); }
                 if (jumpHeld) KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), true);
             }
         }
@@ -148,19 +161,52 @@ public class FastBridge {
         for (KeyBinding k : ks) KeyBinding.setKeyBindState(k.getKeyCode(), restore && isKeyDown(k));
     }
 
-    /** If the server removed a block we just placed, stop for 2 seconds instead of stacking ghost blocks. */
+    private int confirmTicks() {
+        try {
+            net.minecraft.client.network.NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID());
+            int ping = info == null ? 0 : info.getResponseTime();
+            return Math.max(2, ping / 50 + 2);
+        } catch (Throwable t) { return 3; }
+    }
+
+    private boolean isPending(int x, int y, int z) {
+        int need = confirmTicks();
+        for (int[] b : pending) if (b[0] == x && b[1] == y && b[2] == z && b[3] < need) return true;
+        return false;
+    }
+
+    /** A block counts only when it is solid and the server has had time to reject it. */
+    private boolean confirmedSolid(BlockPos pos) {
+        if (!mc.theWorld.getBlockState(pos).getBlock().getMaterial().isSolid()) return false;
+        return !isPending(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /** Is any part of the player's next position over a confirmed block? */
+    private boolean supported(EntityPlayerSP p) {
+        double cx = p.posX + p.motionX, cz = p.posZ + p.motionZ;
+        double[] o = {-0.25, 0.25};
+        for (double a : o) for (double b : o) {
+            BlockPos q = new BlockPos(MathHelper.floor_double(cx + a), floorY, MathHelper.floor_double(cz + b));
+            if (confirmedSolid(q)) return true;
+        }
+        return false;
+    }
+
+    /** If the server removed a block we placed, back off (place slower) instead of chaining more ghost blocks. */
     private void watchPlaced() {
+        int need = confirmTicks();
         Iterator<int[]> it = pending.iterator();
+        boolean rejected = false;
         while (it.hasNext()) {
             int[] b = it.next();
             b[3]++;
-            if (b[3] >= 2 && mc.theWorld.isAirBlock(new BlockPos(b[0], b[1], b[2]))) {
-                cooldown = 40; pending.clear();
-                say("server rejected a block - paused 2s");
-                return;
-            }
-            if (b[3] > 10) it.remove();
+            if (b[3] >= 1 && mc.theWorld.isAirBlock(new BlockPos(b[0], b[1], b[2]))) { rejected = true; it.remove(); continue; }
+            if (b[3] > need + 4) { it.remove(); goodPlacements++; }
         }
+        if (rejected) {
+            gap = Math.min(gap + 1, 4); goodPlacements = 0;
+            say("server rejected a block, placing slower (gap " + gap + ")");
+        } else if (goodPlacements >= 40 && gap > 0) { gap--; goodPlacements = 0; }
     }
 
     // ---- planning ----
@@ -201,8 +247,7 @@ public class FastBridge {
         double[] offs = {0.2, 0.5, 0.8};
         for (EnumFacing d : EnumFacing.values()) {
             BlockPos n = t.offset(d);
-            if (mc.theWorld.getBlockState(n).getBlock().getMaterial().isReplaceable()
-                    || mc.theWorld.getBlockState(n).getBlock().getMaterial().isLiquid()) continue;
+            if (!confirmedSolid(n)) continue; // only build on blocks the server has accepted
             EnumFacing face = d.getOpposite(); // side of n that touches t
             for (double a : offs) for (double b : offs) {
                 double hx = n.getX() + 0.5 + face.getFrontOffsetX() * 0.5;
@@ -258,6 +303,7 @@ public class FastBridge {
         if (!mc.theWorld.getBlockState(planTarget).getBlock().getMaterial().isReplaceable()) return;
         if (mc.playerController.onPlayerRightClick(p, mc.theWorld, held, m.getBlockPos(), m.sideHit, m.hitVec)) {
             p.swingItem();
+            sinceLast = 0;
             pending.add(new int[]{planTarget.getX(), planTarget.getY(), planTarget.getZ(), 0});
         }
     }
