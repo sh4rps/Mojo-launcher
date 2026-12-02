@@ -33,8 +33,12 @@ import java.util.List;
 @Mod(modid = "fastbridge", name = "Robin FastBridge", version = "1.0.0", acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public class FastBridge {
     private final Minecraft mc = Minecraft.getMinecraft();
-    private KeyBinding toggleKey;
+    private KeyBinding toggleKey, jumpKey;
     private boolean enabled = false;
+    private boolean autoJump = true;
+    private boolean jumpHeld = false;          // we are holding the jump key ourselves
+    private int jumpDelay = 0;
+    private final java.util.Random rnd = new java.util.Random();
 
     private int floorY = Integer.MIN_VALUE;   // y of the block under the feet when last on the ground
     private int cooldown = 0;                 // ticks to stay paused
@@ -51,6 +55,8 @@ public class FastBridge {
     public void init(FMLInitializationEvent e) {
         toggleKey = new KeyBinding("Toggle FastBridge", Keyboard.KEY_G, "Robin FastBridge");
         ClientRegistry.registerKeyBinding(toggleKey);
+        jumpKey = new KeyBinding("Toggle FastBridge auto-jump", Keyboard.KEY_H, "Robin FastBridge");
+        ClientRegistry.registerKeyBinding(jumpKey);
         MinecraftForge.EVENT_BUS.register(this);
     }
 
@@ -67,15 +73,21 @@ public class FastBridge {
                 say(enabled ? "ON" : "OFF");
                 pending.clear();
             }
+            if (jumpKey.isPressed() && p != null) {
+                autoJump = !autoJump;
+                say("auto-jump " + (autoJump ? "ON" : "OFF"));
+            }
             active = false;
             if (p == null || mc.theWorld == null) return;
             if (p.onGround) floorY = MathHelper.floor_double(p.posY - 0.01);
             watchPlaced();
             if (cooldown > 0) { cooldown--; return; }
             if (!enabled || mc.currentScreen != null || p.capabilities.isFlying || p.isRiding() || p.isInWater() || p.isInLava()) return;
-            if (floorY == Integer.MIN_VALUE || !isKeyDown(mc.gameSettings.keyBindForward)) return;
             ItemStack held = p.getHeldItem();
-            if (held == null || !(held.getItem() instanceof ItemBlock) || held.stackSize <= 0) return;
+            boolean blocks = held != null && held.getItem() instanceof ItemBlock && held.stackSize > 0;
+            boolean moving = anyMoveKey();
+            driveJump(p, blocks && moving);
+            if (floorY == Integer.MIN_VALUE || !blocks || !moving) return;
             if (!plan(p)) return;
 
             // remember the real view, turn the player, and hold the movement keys for this one tick
@@ -96,7 +108,32 @@ public class FastBridge {
                 p.prevRotationYaw = realPrevYaw; p.prevRotationPitch = realPrevPitch;
                 setKeys(true);
                 if (wasSprinting && isKeyDown(mc.gameSettings.keyBindForward)) p.setSprinting(true);
+                if (jumpHeld) KeyBinding.setKeyBindState(mc.gameSettings.keyBindJump.getKeyCode(), true);
             }
+        }
+    }
+
+    private boolean anyMoveKey() {
+        return isKeyDown(mc.gameSettings.keyBindForward) || isKeyDown(mc.gameSettings.keyBindBack)
+                || isKeyDown(mc.gameSettings.keyBindLeft) || isKeyDown(mc.gameSettings.keyBindRight);
+    }
+
+    /** Jump by ourselves while bridging: small random pause after landing, sometimes one hop is skipped. */
+    private void driveJump(EntityPlayerSP p, boolean wanted) {
+        int code = mc.gameSettings.keyBindJump.getKeyCode();
+        boolean real = isKeyDown(mc.gameSettings.keyBindJump);
+        if (!autoJump || !wanted) {
+            if (jumpHeld) { jumpHeld = false; KeyBinding.setKeyBindState(code, real); }
+            jumpDelay = 0;
+            return;
+        }
+        if (p.onGround) {
+            if (jumpDelay == 0 && !jumpHeld) jumpDelay = rnd.nextInt(10) == 0 ? 3 + rnd.nextInt(3) : rnd.nextInt(3);
+            else if (jumpDelay > 0) jumpDelay--;
+            if (jumpDelay == 0 && !jumpHeld) { jumpHeld = true; KeyBinding.setKeyBindState(code, true); }
+        } else if (jumpHeld) {
+            jumpHeld = false;
+            KeyBinding.setKeyBindState(code, real);
         }
     }
 
@@ -130,14 +167,16 @@ public class FastBridge {
     private float planYaw, planPitch;
 
     private boolean plan(EntityPlayerSP p) {
-        double vx = p.motionX, vz = p.motionZ;
+        // travel direction = the keys you hold relative to where you look, so looking back/left/right is fine
+        double fwd = (isKeyDown(mc.gameSettings.keyBindForward) ? 1 : 0) - (isKeyDown(mc.gameSettings.keyBindBack) ? 1 : 0);
+        double str = (isKeyDown(mc.gameSettings.keyBindLeft) ? 1 : 0) - (isKeyDown(mc.gameSettings.keyBindRight) ? 1 : 0);
+        double yr = Math.toRadians(p.rotationYaw);
+        double vx = -Math.sin(yr) * fwd + Math.cos(yr) * str, vz = Math.cos(yr) * fwd + Math.sin(yr) * str;
         double len = Math.sqrt(vx * vx + vz * vz);
-        if (len < 0.02) { // standing: use the real view direction
-            double yr = Math.toRadians(p.rotationYaw);
-            vx = -Math.sin(yr) * 0.2; vz = Math.cos(yr) * 0.2; len = 0.2;
-        }
+        if (len < 0.01) { vx = p.motionX; vz = p.motionZ; len = Math.sqrt(vx * vx + vz * vz); }
+        if (len < 0.01) return false;
         double dx = vx / len, dz = vz / len;
-        double jump = (p.onGround && isKeyDown(mc.gameSettings.keyBindJump)) ? 0.42 : p.motionY;
+        double jump = (p.onGround && (jumpHeld || isKeyDown(mc.gameSettings.keyBindJump))) ? 0.42 : p.motionY;
         // where the player will be after this tick (input is held off, so it is plain momentum)
         double px = p.posX + p.motionX, py = p.posY + jump, pz = p.posZ + p.motionZ;
         if (py < floorY + 0.5) return false;           // already dropping below the floor level
