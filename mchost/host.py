@@ -203,7 +203,7 @@ def poll_commands():
         body = c['body'].strip()
         if c['id'] == status_id or body.startswith(MARK) or not body.startswith('/'): continue
         if c.get('author_association') not in AUTH: log(f"[host] ignored command from {c['user']['login']} (not a collaborator)"); continue
-        handle(body[1:].strip())
+        handle(body.split('\n')[0][1:].strip())
 
 def handle(cmd):
     global stop_req
