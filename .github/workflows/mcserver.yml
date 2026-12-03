@@ -14,6 +14,7 @@ on:
       op:         { description: 'Player names to make OP, comma separated', default: '' }
       addons:     { description: 'plugin:slug, datapack:slug, mod:slug, url:plugin:https://... (comma separated)', default: '' }
       props:      { description: 'Extra server.properties as key=value;key=value', default: '' }
+      domain:     { description: 'Custom domain, e.g. play.example.gg (optional, needs Cloudflare)', default: '' }
       issue:      { description: 'Control issue number (panel fills this)', default: '' }
       keepalive:  { description: 'Restart on a new runner every ~6h (true/false)', default: 'true' }
 permissions:
@@ -67,6 +68,8 @@ jobs:
           ADDONS: ${{ inputs.addons }}
           PROPS: ${{ inputs.props }}
           ISSUE: ${{ inputs.issue }}
+          DOMAIN: ${{ inputs.domain }}
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
           RUN_MINUTES: '338'
         run: python3 mchost/host.py
       - name: Pack world data

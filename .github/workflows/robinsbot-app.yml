@@ -5,6 +5,9 @@ on:
     paths: ['robinsbot-app/**', 'robinsbot/panel/**']
 permissions:
   contents: write
+concurrency:
+  group: robinsbot-app
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest

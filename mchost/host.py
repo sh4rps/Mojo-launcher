@@ -8,9 +8,9 @@ from collections import deque
 E = os.environ.get
 NAME = E('NAME', 'server'); SOFTWARE = E('SOFTWARE', 'paper').lower(); VERSION = (E('VERSION') or 'latest').strip()
 RAM = int(E('RAM') or 4); ADDONS = E('ADDONS', ''); PROPS = E('PROPS', ''); ISSUE = E('ISSUE', ''); REPO = E('REPO', '')
-TOKEN = E('GH_TOKEN', ''); RUN_MIN = int(E('RUN_MINUTES') or 340)
+TOKEN = E('GH_TOKEN', ''); DOMAIN = (E('DOMAIN') or '').strip().lower().rstrip('.'); CF = E('CF_TOKEN', '').strip(); RUN_MIN = int(E('RUN_MINUTES') or 340)
 SRV = os.path.abspath('server'); UA = {'User-Agent': 'robinsbot-mchost/1.0 (github.com/sh4rps/Mojo-launcher)'}
-LOG = deque(maxlen=300); STATE = {'state': 'starting', 'addr': '', 'players': [], 'version': '', 'software': SOFTWARE, 'ram': RAM, 'started': int(time.time())}
+LOG = deque(maxlen=300); STATE = {'state': 'starting', 'addr': '', 'players': [], 'version': '', 'software': SOFTWARE, 'ram': RAM, 'started': int(time.time()), 'domain': ''}
 proc = None; stop_req = False; restart_local = False; lock = threading.Lock(); dirty = True
 
 def out(k, v):
@@ -180,7 +180,7 @@ def status_body():
     tail = tail.replace('```', "'''")[-9000:]
     s = dict(STATE); s['updated'] = int(time.time())
     return (f"{MARK}{json.dumps(s)}-->\n**{NAME}** - {s['state']} - {s['software']} {s['version']} - {s['ram']} GB\n"
-            f"Address: `{s['addr'] or 'waiting for tunnel...'}`\nPlayers: {', '.join(s['players']) or 'none'}\n```\n{tail}\n```")
+            f"Address: `{s['addr'] or 'waiting for tunnel...'}`\n" + (f"Domain: `{DOMAIN}`\n" if DOMAIN else '') + f"Players: {', '.join(s['players']) or 'none'}\n```\n{tail}\n```")
 
 def push_status():
     global status_id
@@ -263,6 +263,33 @@ def send(cmd):
         if proc and proc.poll() is None: proc.stdin.write((cmd + '\n').encode()); proc.stdin.flush()
     except Exception as e: log(f'[host] send failed: {e}')
 
+# ---------------- custom domain (Cloudflare SRV) ----------------
+def cf(method, path, body=None):
+    req = urllib.request.Request('https://api.cloudflare.com/client/v4' + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={'Authorization': f'Bearer {CF}', 'Content-Type': 'application/json', 'User-Agent': UA['User-Agent']})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r: return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return json.loads(e.read() or b'{}')
+
+def update_dns(host, port):
+    if not DOMAIN: return
+    if not CF: log('[dns] CF_TOKEN secret is empty, cannot update the domain'); return
+    try:
+        parts = DOMAIN.split('.'); zone = None
+        for i in range(len(parts) - 1):
+            apex = '.'.join(parts[i:]); r = cf('GET', '/zones?name=' + apex)
+            if r.get('success') and r['result']: zone = r['result'][0]['id']; break
+        if not zone: log(f'[dns] no Cloudflare zone found for {DOMAIN}. Add the domain to Cloudflare and give the token Zone:Read + DNS:Edit. {json.dumps(r.get("errors"))[:200]}'); return
+        name = f'_minecraft._tcp.{DOMAIN}'
+        body = {'type': 'SRV', 'name': name, 'ttl': 60, 'data': {'service': '_minecraft', 'proto': '_tcp', 'name': DOMAIN, 'priority': 0, 'weight': 5, 'port': int(port), 'target': host}}
+        ex = cf('GET', f'/zones/{zone}/dns_records?type=SRV&name={name}')
+        if ex.get('result'): res = cf('PUT', f'/zones/{zone}/dns_records/{ex["result"][0]["id"]}', body)
+        else: res = cf('POST', f'/zones/{zone}/dns_records', body)
+        if res.get('success'): STATE['domain'] = DOMAIN; log(f'[dns] {DOMAIN} now points to {host}:{port} (players join with just {DOMAIN}; DNS can take ~1 minute)')
+        else: log(f'[dns] failed: {json.dumps(res.get("errors"))[:300]}')
+    except Exception as e: log(f'[dns] error: {e}')
+
 # ---------------- tunnel ----------------
 # bore.pub is blocked on GitHub runners, so use ssh tunnels: serveo first, pinggy as fallback.
 PROVIDERS = [
@@ -287,6 +314,7 @@ def tunnel():
             if m and not got[0]:
                 got[0] = True
                 STATE['addr'] = (f'{host}:{m.group(1)}' if host else f'{m.group(1)}:{m.group(2)}'); log(f'[tunnel] address {STATE["addr"]} via {name}')
+                ah, _, ap = STATE['addr'].rpartition(':'); threading.Thread(target=update_dns, args=(ah, ap), daemon=True).start()
             if stop_done.is_set(): break
         p.kill(); STATE['addr'] = ''
         if stop_done.is_set(): break
