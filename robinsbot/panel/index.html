@@ -117,6 +117,19 @@ small{color:var(--mute)}
     <small>Console updates every few seconds. Commands reach the server within ~10 seconds.</small>
   </div>
 
+  <div class="card" id="hfiles" hidden>
+    <b>Server files</b>
+    <div id="fpath" style="font-size:.85rem;color:var(--mute);margin-top:6px">/</div>
+    <button class="ghost" id="fload">Open / refresh</button>
+    <div id="flist"></div>
+    <div id="fedit" hidden>
+      <label id="fname"></label>
+      <textarea id="ftext" rows="12" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:12px/1.4 monospace" autocapitalize="off" spellcheck="false"></textarea>
+      <div class="btns"><button id="fsave">Save file</button><button class="stop" id="fdel">Delete</button></div>
+    </div>
+    <small>Works while the server is running (files live on the runner). Text files up to 40 KB: server.properties, ops.json, plugin configs. Restart the server (or use the plugin's reload) to apply edits.</small>
+  </div>
+
   <div class="card" id="haddon" hidden>
     <b>Plugins, data packs, mods</b>
     <div class="row">
@@ -232,7 +245,7 @@ function hostInit(){
     fetch('https://api.modrinth.com/v2/tag/game_version').then(r=>r.json()).then(v=>{const l=v.filter(x=>x.version_type==='release').map(x=>x.version);$('vers').innerHTML=['latest',...l].map(x=>'<option value="'+x+'">').join('')}).catch(()=>{})}
   showList()
 }
-function show(which){['hlist','hform','hdetail','haddon','hset'].forEach(id=>$(id).hidden=!which.includes(id))}
+function show(which){['hlist','hform','hdetail','hfiles','haddon','hset'].forEach(id=>$(id).hidden=!which.includes(id))}
 async function activeRuns(){const d=await gh('/actions/workflows/'+HW+'/runs?per_page=30');return active(d.workflow_runs)}
 async function showList(){
   cur=null;stopPoll();show(['hlist']);const box=$('servers');
@@ -256,10 +269,10 @@ $('hcreate').onclick=()=>{
 };
 function srv(){return servers.find(s=>s.name===cur)}
 function openServer(n){
-  cur=n;const s=srv();show(['hdetail','haddon','hset']);$('htitle').textContent=s.name;
+  cur=n;const s=srv();show(['hdetail','hfiles','haddon','hset']);$('htitle').textContent=s.name;
   $('sram').value=s.ram;$('smax').value=s.maxplayers;$('ssoft').value=s.software;$('sver').value=s.version;$('smode').value=s.gamemode;$('sdiff').value=s.difficulty;
   $('sonline').value=s.online;$('sop').value=s.op;$('sprops').value=s.props;
-  $('hcons').textContent='';$('hstat').textContent='Checking...';$('ares').innerHTML='';renderAddons();refresh();stopPoll();poll=setInterval(refresh,6000);
+  fdir='';$('flist').innerHTML='';$('fedit').hidden=true;$('fpath').textContent='/';$('hcons').textContent='';$('hstat').textContent='Checking...';$('ares').innerHTML='';renderAddons();refresh();stopPoll();poll=setInterval(refresh,6000);
 }
 function stopPoll(){if(poll){clearInterval(poll);poll=null}}
 $('hback').onclick=showList;
@@ -353,6 +366,39 @@ $('sdel').onclick=async()=>{const s=srv();if(!confirm('Delete "'+s.name+'" and i
     const a=await gh('/actions/artifacts?name=data-'+encodeURIComponent(s.name)+'&per_page=30');for(const x of a.artifacts)await gh('/actions/artifacts/'+x.id,{method:'DELETE'});
     servers=servers.filter(x=>x!==s);saveS();hsay('Deleted.');showList();
   }catch(e){hsay('Failed: '+e.message)}};
+/* files */
+let fdir='',fcur='';
+async function fileReq(s,cmd,body){
+  const issue=await ensureIssue(s);
+  const c=await gh('/issues/'+issue+'/comments',{method:'POST',body:JSON.stringify({body:'/'+cmd+(body?'\n'+body:'')})});
+  for(let i=0;i<20;i++){
+    await new Promise(r=>setTimeout(r,2500));
+    let rc=null;
+    if(s.fileId){try{rc=await gh('/issues/comments/'+s.fileId)}catch(e){}}
+    if(!rc){for(let pg=1;pg<=5&&!rc;pg++){const cs=await gh('/issues/'+issue+'/comments?per_page=100&page='+pg);if(!cs.length)break;rc=cs.find(x=>x.body.startsWith('<!--mcfile:'+s.name+'|'))||null}if(rc){s.fileId=rc.id;saveS()}}
+    if(!rc)continue;
+    const m=/<!--mcfile:[^|]+\|(\{.*?\})-->\n```\n([\s\S]*?)\n```/.exec(rc.body);if(!m)continue;
+    const h=JSON.parse(m[1]);if(h.req!==c.id)continue;
+    if(!h.ok)throw new Error(m[2]);return m[2];
+  }
+  throw new Error('no answer - is the server running?');
+}
+const b64d=t=>new TextDecoder().decode(Uint8Array.from(atob(t),c=>c.charCodeAt(0)));
+const b64e=t=>{const b=new TextEncoder().encode(t);let x='';b.forEach(c=>x+=String.fromCharCode(c));return btoa(x)};
+async function fls(dir){
+  const s=srv();try{hsay('Loading...');const r=JSON.parse(await fileReq(s,'ls '+dir));fdir=dir;$('fpath').textContent='/'+dir;$('fedit').hidden=true;
+    const box=$('flist');box.innerHTML='';
+    const add=(label,fn)=>{const b=document.createElement('button');b.className='ghost';b.style.cssText='text-align:left;padding:8px 12px;margin-top:6px';b.textContent=label;b.onclick=fn;box.appendChild(b)};
+    if(dir)add('.. (up)',()=>fls(dir.split('/').slice(0,-1).join('/')));
+    r.forEach(f=>add((f.d?'[dir] ':'')+f.n+(f.d?'':'  ('+f.s+' B)'),()=>f.d?fls((dir?dir+'/':'')+f.n):fopen((dir?dir+'/':'')+f.n)));
+    hsay('')}catch(e){hsay('Failed: '+e.message)}
+}
+async function fopen(path){
+  const s=srv();try{hsay('Opening...');const t=await fileReq(s,'cat '+path);fcur=path;$('fname').textContent=path;$('ftext').value=b64d(t);$('fedit').hidden=false;hsay('')}catch(e){hsay('Failed: '+e.message)}
+}
+$('fload').onclick=()=>fls(fdir);
+$('fsave').onclick=async()=>{const s=srv();try{hsay('Saving...');await fileReq(s,'put '+fcur,b64e($('ftext').value));hsay('Saved '+fcur+'. Restart the server to apply.')}catch(e){hsay('Failed: '+e.message)}};
+$('fdel').onclick=async()=>{const s=srv();if(!confirm('Delete '+fcur+'?'))return;try{await fileReq(s,'rm '+fcur);hsay('Deleted.');fls(fdir)}catch(e){hsay('Failed: '+e.message)}};
 try{const t=localStorage.getItem('rb_tab');if(t==='host')tab('host')}catch(e){}
 </script>
 </body>

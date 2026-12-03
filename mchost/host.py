@@ -2,7 +2,7 @@
 """Minecraft server host for GitHub Actions (stdlib only).
 Downloads the jar, installs addons, opens a bore.pub tunnel, runs the server and
 listens for commands in a GitHub issue. Writes restart=true/false to GITHUB_OUTPUT."""
-import os, sys, re, json, time, shutil, signal, threading, subprocess, tarfile, urllib.request, urllib.error, urllib.parse
+import os, sys, re, json, base64, time, shutil, signal, threading, subprocess, tarfile, urllib.request, urllib.error, urllib.parse
 from collections import deque
 
 E = os.environ.get
@@ -171,6 +171,7 @@ def init_channel():
         for c in cs:
             last_id = max(last_id, c['id'])
             if c['body'].startswith(MARK): status_id = c['id']
+            if c['body'].startswith(f'<!--mcfile:{NAME}|'): globals()['file_id'] = c['id']
         page += 1
 
 def status_body():
@@ -201,12 +202,53 @@ def poll_commands():
         if c['id'] <= last_id: continue
         last_id = c['id']
         body = c['body'].strip()
-        if c['id'] == status_id or body.startswith(MARK) or not body.startswith('/'): continue
+        if c['id'] == status_id or body.startswith(MARK) or body.startswith('<!--mcfile') or not body.startswith('/'): continue
         if c.get('author_association') not in AUTH: log(f"[host] ignored command from {c['user']['login']} (not a collaborator)"); continue
-        handle(body.split('\n')[0][1:].strip())
+        handle(body.split('\n')[0][1:].strip(), body, c['id'])
 
-def handle(cmd):
+file_id = None
+
+def safe(rel):
+    full = os.path.realpath(os.path.join(SRV, (rel or '').lstrip('/')))
+    if full != SRV and not full.startswith(SRV + os.sep): raise ValueError('path outside the server folder')
+    return full
+
+def file_reply(req, op, path, ok, payload):
+    global file_id
+    head = json.dumps({'req': req, 'op': op, 'path': path, 'ok': ok})
+    body = f'<!--mcfile:{NAME}|{head}-->\n```\n{payload}\n```'
+    try:
+        if file_id: gh('PATCH', f'/repos/{REPO}/issues/comments/{file_id}', {'body': body})
+        else: file_id = gh('POST', f'/repos/{REPO}/issues/{ISSUE}/comments', {'body': body})[1]['id']
+    except Exception as e: print('file reply failed', e, flush=True)
+
+def file_cmd(op, arg, body, req):
+    try:
+        full = safe(arg)
+        if op == 'ls':
+            items = []
+            for n in sorted(os.listdir(full), key=str.lower)[:300]:
+                q = os.path.join(full, n); d = os.path.isdir(q)
+                items.append({'n': n, 'd': d, 's': 0 if d else os.path.getsize(q)})
+            file_reply(req, op, arg, True, json.dumps(items))
+        elif op == 'cat':
+            if os.path.getsize(full) > 40000: raise ValueError('file is larger than 40 KB, cannot open it here')
+            file_reply(req, op, arg, True, base64.b64encode(open(full, 'rb').read()).decode())
+        elif op == 'put':
+            if full.endswith('server.jar'): raise ValueError('not allowed')
+            data = base64.b64decode(body.split('\n', 1)[1].split()[0] if '\n' in body else '')
+            os.makedirs(os.path.dirname(full), exist_ok=True); open(full, 'wb').write(data)
+            log(f'[host] file saved: {arg} ({len(data)} bytes)'); file_reply(req, op, arg, True, 'saved')
+        elif op == 'rm':
+            if os.path.isdir(full): raise ValueError('only files can be deleted here')
+            os.remove(full); log(f'[host] file deleted: {arg}'); file_reply(req, op, arg, True, 'deleted')
+    except Exception as e:
+        file_reply(req, op, arg, False, str(e))
+
+def handle(cmd, body='', cid=0):
     global stop_req
+    m = re.match(r'(ls|cat|put|rm)(?:\s+(.*))?$', cmd)
+    if m: file_cmd(m.group(1), (m.group(2) or '').strip(), body, cid); return
     if cmd == '__stop': log('[host] stop requested'); stop_req = True; send('stop'); STATE['state'] = 'stopping'; return
     m = re.match(r'install\s+(plugin|datapack|mod)\s+(\S+)$', cmd)
     if m: threading.Thread(target=install_addon, args=(m.group(1), m.group(2)), daemon=True).start(); return
