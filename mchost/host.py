@@ -220,22 +220,36 @@ def send(cmd):
     except Exception as e: log(f'[host] send failed: {e}')
 
 # ---------------- tunnel ----------------
+# bore.pub is blocked on GitHub runners, so use ssh tunnels: serveo first, pinggy as fallback.
+PROVIDERS = [
+    ('serveo', ['ssh', '-tt', '-o', 'StrictHostKeyChecking=no', '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=3', '-R', '0:localhost:25565', 'serveo.net'], r'serveo\.net:(\d+)', 'serveo.net'),
+    ('pinggy', ['ssh', '-o', 'StrictHostKeyChecking=no', '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=3', '-p', '443', '-R0:localhost:25565', 'tcp@a.pinggy.io'], r'tcp://([A-Za-z0-9.\-]+):(\d+)', None),
+]
+
 def tunnel():
-    bin_dir = os.path.abspath('bore-bin'); os.makedirs(bin_dir, exist_ok=True)
-    tgz = os.path.join(bin_dir, 'bore.tgz')
-    try:
-        with open(tgz, 'wb') as f: f.write(http('https://github.com/ekzhang/bore/releases/download/v0.5.2/bore-v0.5.2-x86_64-unknown-linux-musl.tar.gz', timeout=120))
-        tarfile.open(tgz).extractall(bin_dir); os.chmod(os.path.join(bin_dir, 'bore'), 0o755)
-    except Exception as e: log(f'[host] bore download failed: {e}'); return
+    idx = 0
     while not stop_done.is_set():
-        p = subprocess.Popen([os.path.join(bin_dir, 'bore'), 'local', '25565', '--to', 'bore.pub'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        name, cmd, rx, host = PROVIDERS[idx % len(PROVIDERS)]
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        t0 = time.time(); got = [False]
+        def watchdog():
+            time.sleep(40)
+            if not got[0] and p.poll() is None: log(f'[tunnel] {name}: no address after 40s'); p.kill()
+        threading.Thread(target=watchdog, daemon=True).start()
         for line in p.stdout:
-            log('[bore] ' + line.strip()[:200])
-            m = re.search(r'bore\.pub:(\d+)', line)
-            if m: STATE['addr'] = f'bore.pub:{m.group(1)}'; log(f'[host] tunnel address {STATE["addr"]}')
+            l = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', line).strip()
+            if l: log(f'[{name}] {l[:160]}')
+            m = re.search(rx, l)
+            if m and not got[0]:
+                got[0] = True
+                STATE['addr'] = (f'{host}:{m.group(1)}' if host else f'{m.group(1)}:{m.group(2)}'); log(f'[tunnel] address {STATE["addr"]} via {name}')
             if stop_done.is_set(): break
         p.kill(); STATE['addr'] = ''
-        if not stop_done.is_set(): log('[host] tunnel dropped, reconnecting (address will change)'); time.sleep(5)
+        if stop_done.is_set(): break
+        up = time.time() - t0
+        log(f'[tunnel] {name} ended after {int(up)}s, reconnecting (the address will change)')
+        if not got[0]: idx += 1
+        time.sleep(5)
 
 # ---------------- main ----------------
 stop_done = threading.Event()
