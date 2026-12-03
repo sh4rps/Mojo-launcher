@@ -1,0 +1,27 @@
+name: robinsbot app (APK)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['robinsbot-app/**', 'robinsbot/panel/**']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Use the latest panel
+        run: cp robinsbot/panel/index.html robinsbot-app/app/src/main/assets/index.html
+      - name: Build
+        working-directory: robinsbot-app
+        run: gradle --no-daemon assembleDebug
+      - name: Release
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          cp robinsbot-app/app/build/outputs/apk/debug/app-debug.apk Robinsbot.apk
+          gh release delete robinsbot-app -y --cleanup-tag || true
+          gh release create robinsbot-app Robinsbot.apk --title "Robinsbot app" --notes "Robinsbot control app (untested on device): start, stop and check your Minecraft bot from your phone. Needs a GitHub token with Actions read/write on sh4rps/Mojo-launcher and a BOT_PASSWORD repo secret."
