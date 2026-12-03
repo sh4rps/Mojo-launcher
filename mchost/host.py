@@ -11,7 +11,7 @@ RAM = int(E('RAM') or 4); ADDONS = E('ADDONS', ''); PROPS = E('PROPS', ''); ISSU
 TOKEN = E('GH_TOKEN', ''); RUN_MIN = int(E('RUN_MINUTES') or 340)
 SRV = os.path.abspath('server'); UA = {'User-Agent': 'robinsbot-mchost/1.0 (github.com/sh4rps/Mojo-launcher)'}
 LOG = deque(maxlen=300); STATE = {'state': 'starting', 'addr': '', 'players': [], 'version': '', 'software': SOFTWARE, 'ram': RAM, 'started': int(time.time())}
-proc = None; stop_req = False; lock = threading.Lock(); dirty = True
+proc = None; stop_req = False; restart_local = False; lock = threading.Lock(); dirty = True
 
 def out(k, v):
     p = E('GITHUB_OUTPUT')
@@ -34,7 +34,8 @@ def download(url, dest):
     log(f'[host] downloading {url}')
     os.makedirs(os.path.dirname(dest) or '.', exist_ok=True)
     tmp = dest + '.part'
-    with open(tmp, 'wb') as f: f.write(http(url, timeout=300))
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, 'wb') as f: shutil.copyfileobj(r, f, 1 << 20)
     os.replace(tmp, dest)
 
 # ---------------- jar resolution ----------------
@@ -175,8 +176,8 @@ def init_channel():
         page += 1
 
 def status_body():
-    with lock: tail = '\n'.join(list(LOG)[-35:])
-    tail = tail.replace('```', "'''")[-3500:]
+    with lock: tail = '\n'.join(list(LOG)[-80:])
+    tail = tail.replace('```', "'''")[-9000:]
     s = dict(STATE); s['updated'] = int(time.time())
     return (f"{MARK}{json.dumps(s)}-->\n**{NAME}** - {s['state']} - {s['software']} {s['version']} - {s['ram']} GB\n"
             f"Address: `{s['addr'] or 'waiting for tunnel...'}`\nPlayers: {', '.join(s['players']) or 'none'}\n```\n{tail}\n```")
@@ -246,7 +247,8 @@ def file_cmd(op, arg, body, req):
         file_reply(req, op, arg, False, str(e))
 
 def handle(cmd, body='', cid=0):
-    global stop_req
+    global stop_req, restart_local
+    if cmd == '__restart': log('[host] restart requested'); restart_local = True; STATE['state'] = 'stopping'; send('save-all flush'); send('stop'); return
     m = re.match(r'(ls|cat|put|rm)(?:\s+(.*))?$', cmd)
     if m: file_cmd(m.group(1), (m.group(2) or '').strip(), body, cid); return
     if cmd == '__stop': log('[host] stop requested'); stop_req = True; send('stop'); STATE['state'] = 'stopping'; return
@@ -317,7 +319,7 @@ def on_signal(sig, _):
     while proc and proc.poll() is None and time.time() - t < 6: time.sleep(0.3)
 
 def main():
-    global proc
+    global proc, stop_req, restart_local, dirty
     os.makedirs(SRV, exist_ok=True)
     signal.signal(signal.SIGINT, on_signal); signal.signal(signal.SIGTERM, on_signal)
     init_channel(); push_status()
@@ -333,31 +335,39 @@ def main():
     restore_note()
     threading.Thread(target=tunnel, daemon=True).start()
     cmd = [java, f'-Xms{min(RAM, 2)}G', f'-Xmx{RAM}G', '-XX:+UseG1GC', '-Dfile.encoding=UTF-8', '-jar', 'server.jar', 'nogui']
-    proc = subprocess.Popen(cmd, cwd=SRV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     ops_pending = [x.strip() for x in E('OP', '').split(',') if x.strip()]
-    def reader():
-        for raw in proc.stdout:
-            l = raw.decode('utf-8', 'replace'); log(l)
-            if 'Done (' in l and STATE['state'] == 'starting':
-                STATE['state'] = 'online'
-                for o in ops_pending: send(f'op {o}')
-            m = re.search(r'\]: (\S+) joined the game', l)
-            if m and m.group(1) not in STATE['players']: STATE['players'].append(m.group(1))
-            m = re.search(r'\]: (\S+) left the game', l)
-            if m and m.group(1) in STATE['players']: STATE['players'].remove(m.group(1))
-    threading.Thread(target=reader, daemon=True).start()
-    deadline = time.time() + RUN_MIN * 60; last_push = 0; restart = False; global dirty
-    while proc.poll() is None:
-        poll_commands()
-        if time.time() > deadline and not stop_req:
-            log('[host] time limit reached, saving and restarting on a new runner'); restart = True; stop_req = True; STATE['state'] = 'stopping'
-            send('say Restarting in a moment (runner time limit). Back in ~2 minutes.'); send('save-all flush'); send('stop')
-        if dirty and time.time() - last_push > 20 or time.time() - last_push > 60:
-            dirty = False; last_push = time.time(); push_status()
-        time.sleep(4)
-    code = proc.returncode
+    deadline = time.time() + RUN_MIN * 60; last_push = 0; restart = False; crashes = 0
+    while True:
+        STATE['state'] = 'starting'; STATE['players'] = []
+        proc = subprocess.Popen(cmd, cwd=SRV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        def reader(pr=proc):
+            for raw in pr.stdout:
+                l = raw.decode('utf-8', 'replace'); log(l)
+                if 'Done (' in l and STATE['state'] == 'starting':
+                    STATE['state'] = 'online'
+                    for o in ops_pending: send(f'op {o}')
+                m = re.search(r'\]: (\S+) joined the game', l)
+                if m and m.group(1) not in STATE['players']: STATE['players'].append(m.group(1))
+                m = re.search(r'\]: (\S+) left the game', l)
+                if m and m.group(1) in STATE['players']: STATE['players'].remove(m.group(1))
+        threading.Thread(target=reader, daemon=True).start()
+        t_start = time.time()
+        while proc.poll() is None:
+            poll_commands()
+            if time.time() > deadline and not stop_req:
+                log('[host] time limit reached, saving and restarting on a new runner'); restart = True; stop_req = True; STATE['state'] = 'stopping'
+                send('say Restarting in a moment (runner time limit). Back in ~2 minutes.'); send('save-all flush'); send('stop')
+            if dirty and time.time() - last_push > 10 or time.time() - last_push > 60:
+                dirty = False; last_push = time.time(); push_status()
+            time.sleep(3)
+        code = proc.returncode
+        log(f'[host] server exited with code {code}')
+        if restart_local:
+            restart_local = False; log('[host] restarting the server process (same address)'); continue
+        if not stop_req and code != 0 and crashes < 3 and time.time() < deadline:
+            crashes += 1; log(f'[host] server crashed, auto-restart {crashes}/3'); time.sleep(3); continue
+        break
     STATE['state'] = 'restarting' if restart else 'stopped'; STATE['players'] = []; STATE['addr'] = ''
-    log(f'[host] server exited with code {code}')
     stop_done.set(); push_status()
     out('restart', 'true' if restart else 'false')
     sys.exit(0)
