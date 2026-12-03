@@ -1,4 +1,5 @@
 name: robinsbot
+run-name: bot ${{ inputs.name }} @ ${{ inputs.host }}:${{ inputs.port }}
 on:
   workflow_dispatch:
     inputs:
@@ -14,9 +15,9 @@ on:
 permissions:
   contents: read
   actions: write
-# a new run replaces the old one, so changing settings = just start again
+# same bot name = a new run replaces the old one; different names run side by side
 concurrency:
-  group: robinsbot
+  group: robinsbot-${{ inputs.name }}
   cancel-in-progress: true
 jobs:
   bot:

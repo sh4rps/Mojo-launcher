@@ -58,7 +58,9 @@ small{color:var(--mute)}
   <label for="keep">Keep running</label>
   <select id="keep"><option value="true">Yes, restart itself every ~6 hours</option><option value="false">No, one run only</option></select>
   <button id="start">Start / apply settings</button>
-  <div class="btns"><button class="ghost" id="status">Status</button><button class="stop" id="stop">Stop</button></div>
+  <div class="btns"><button class="ghost" id="status">Status</button><button class="stop" id="stop">Stop this bot</button></div>
+  <button class="ghost" id="stopall">Stop all bots</button>
+  <small>Different bot names run at the same time. Same name = replaced. "Stop this bot" stops the bot named above.</small>
 </div>
 
 <div class="card"><div id="log">Ready.</div></div>
@@ -113,18 +115,21 @@ $('start').onclick=async()=>{
     say('Started. The bot needs about a minute to join. Press Status to check.');
   }catch(e){say('Failed: '+e.message)}
 };
+const active=r=>r.filter(x=>x.status==='in_progress'||x.status==='queued'||x.status==='waiting');
 $('status').onclick=async()=>{
-  try{const r=await runs();if(!r.length){say('No runs yet.');return}
-    say(r.map(x=>x.status+(x.conclusion?' / '+x.conclusion:'')+'  '+new Date(x.created_at).toLocaleString()+'\n'+x.html_url).join('\n\n')+'\n\nOpen a run → "Run bot" to read the bot log.')
+  try{const d=await gh('/actions/workflows/'+WF+'/runs?per_page=20');const r=active(d.workflow_runs);
+    if(!r.length){say('No bot is running.');return}
+    say(r.map(x=>(x.display_title||'bot')+'  ['+x.status+']  started '+new Date(x.created_at).toLocaleTimeString()+'\n'+x.html_url).join('\n\n')+'\n\nOpen a link, then "Run bot" to read that bot\'s log.')
   }catch(e){say('Failed: '+e.message)}
 };
-$('stop').onclick=async()=>{
-  try{const r=await runs();const act=r.filter(x=>x.status==='in_progress'||x.status==='queued'||x.status==='waiting');
-    if(!act.length){say('Nothing is running.');return}
-    for(const x of act){await gh('/actions/runs/'+x.id+'/cancel',{method:'POST'})}
-    say('Stopped '+act.length+' run(s).');
-  }catch(e){say('Failed: '+e.message)}
-};
+async function stopRuns(filter){
+  const d=await gh('/actions/workflows/'+WF+'/runs?per_page=30');const act=active(d.workflow_runs).filter(filter);
+  if(!act.length){say('Nothing matching is running.');return}
+  for(const x of act){await gh('/actions/runs/'+x.id+'/cancel',{method:'POST'})}
+  say('Stopped '+act.length+' run(s).');
+}
+$('stop').onclick=async()=>{try{const n=($('name').value.trim()||'robinsbot');await stopRuns(x=>(x.display_title||'').startsWith('bot '+n+' @ '))}catch(e){say('Failed: '+e.message)}};
+$('stopall').onclick=async()=>{try{await stopRuns(()=>true)}catch(e){say('Failed: '+e.message)}};
 </script>
 </body>
 </html>
