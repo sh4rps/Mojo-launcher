@@ -1,0 +1,8 @@
+{
+  "name": "robinsbot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minecraft bot that joins any server (offline/cracked login with password), anti-AFK, auto-reconnect",
+  "main": "index.js",
+  "dependencies": { "mineflayer": "^4.33.0" }
+}

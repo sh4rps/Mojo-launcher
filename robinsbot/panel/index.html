@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robinsbot Panel</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14171a;--mute:#5b6570;--line:#d9dee3;--acc:#1f7a4d;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#101316;--card:#181c20;--ink:#eceff1;--mute:#98a2ab;--line:#2a3036;--acc:#4cc38a;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:8px 0 2px}
+p.sub{margin:0 0 14px;color:var(--mute);font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:.85rem;color:var(--mute);margin:10px 0 4px}
+input,select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+.row{display:flex;gap:10px}.row>div{flex:1}
+button{width:100%;padding:12px;border:0;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;margin-top:12px;background:var(--acc);color:#fff}
+button.stop{background:var(--bad)}button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btns{display:flex;gap:10px}.btns button{margin-top:12px}
+#log{white-space:pre-wrap;font-size:.88rem;color:var(--mute);min-height:1.4em}
+a{color:var(--acc)}
+small{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>Robinsbot</h1>
+<p class="sub">Starts a Minecraft bot on GitHub Actions. It joins any server you type in.</p>
+
+<div class="card">
+  <label for="repo">GitHub repo (owner/name)</label>
+  <input id="repo" value="sh4rps/Mojo-launcher" autocapitalize="off" autocomplete="off">
+  <label for="token">Access token</label>
+  <input id="token" type="password" placeholder="github_pat_..." autocomplete="off">
+  <small>Fine-grained token for this repo with Actions: read and write. Saved only in this browser.</small>
+</div>
+
+<div class="card">
+  <div class="row">
+    <div style="flex:2"><label for="host">Server IP</label><input id="host" placeholder="play.example.com" autocapitalize="off" autocomplete="off"></div>
+    <div><label for="port">Port</label><input id="port" value="25565" inputmode="numeric"></div>
+  </div>
+  <div class="row">
+    <div><label for="name">Bot name</label><input id="name" value="robinsbot" autocapitalize="off" autocomplete="off"></div>
+    <div><label for="version">Version (empty = auto)</label><input id="version" placeholder="1.21.11"></div>
+  </div>
+  <div class="row">
+    <div><label for="auth">Login type</label><select id="auth"><option value="offline">Cracked / offline</option><option value="microsoft">Microsoft</option></select></div>
+    <div><label for="afk">Anti-AFK</label><select id="afk"><option value="true">On</option><option value="false">Off</option></select></div>
+  </div>
+  <label for="msg">Message to send after joining (optional)</label>
+  <input id="msg" placeholder="hello">
+  <label for="owners">Names that may whisper commands (optional)</label>
+  <input id="owners" placeholder="YourName, Friend" autocapitalize="off">
+  <label for="keep">Keep running</label>
+  <select id="keep"><option value="true">Yes, restart itself every ~6 hours</option><option value="false">No, one run only</option></select>
+  <button id="start">Start / apply settings</button>
+  <div class="btns"><button class="ghost" id="status">Status</button><button class="stop" id="stop">Stop</button></div>
+</div>
+
+<div class="card"><div id="log">Ready.</div></div>
+
+<div class="card">
+  <b>Bot password</b><br>
+  <small>The password is not typed here, so it never ends up in the public repo. Add it once as a secret named <code>BOT_PASSWORD</code>:
+  <a id="secretlink" href="#" target="_blank" rel="noopener">open the secrets page</a> → New repository secret. The bot uses it for /register and /login.</small>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const F=['repo','token','host','port','name','version','auth','afk','msg','owners','keep'];
+try{const s=JSON.parse(localStorage.getItem('robinsbot')||'{}');F.forEach(k=>{if(s[k]!==undefined)$(k).value=s[k]})}catch(e){}
+function save(){try{const s={};F.forEach(k=>s[k]=$(k).value);localStorage.setItem('robinsbot',JSON.stringify(s))}catch(e){}}
+function link(){$('secretlink').href='https://github.com/'+$('repo').value.trim()+'/settings/secrets/actions/new'}
+F.forEach(k=>$(k).addEventListener('input',()=>{save();link()}));link();
+const say=t=>{$('log').textContent=t};
+async function gh(path,opt={}){
+  const r=await fetch('https://api.github.com/repos/'+$('repo').value.trim()+path,{...opt,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+$('token').value.trim(),'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'}});
+  if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(r.status+' '+m)}
+  return r.status===204?null:r.json();
+}
+const WF='robinsbot.yml';
+async function runs(){const d=await gh('/actions/workflows/'+WF+'/runs?per_page=5');return d.workflow_runs}
+$('start').onclick=async()=>{
+  if(!$('host').value.trim()){say('Type the server IP first.');return}
+  try{
+    say('Starting...');
+    await gh('/actions/workflows/'+WF+'/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{
+      host:$('host').value.trim(),port:$('port').value.trim()||'25565',name:$('name').value.trim()||'robinsbot',
+      version:$('version').value.trim(),auth:$('auth').value,antiafk:$('afk').value,message:$('msg').value,
+      owners:$('owners').value,keepalive:$('keep').value}})});
+    say('Started. The bot needs about a minute to join. Press Status to check.');
+  }catch(e){say('Failed: '+e.message)}
+};
+$('status').onclick=async()=>{
+  try{const r=await runs();if(!r.length){say('No runs yet.');return}
+    say(r.map(x=>x.status+(x.conclusion?' / '+x.conclusion:'')+'  '+new Date(x.created_at).toLocaleString()+'\n'+x.html_url).join('\n\n')+'\n\nOpen a run → "Run bot" to read the bot log.')
+  }catch(e){say('Failed: '+e.message)}
+};
+$('stop').onclick=async()=>{
+  try{const r=await runs();const act=r.filter(x=>x.status==='in_progress'||x.status==='queued'||x.status==='waiting');
+    if(!act.length){say('Nothing is running.');return}
+    for(const x of act){await gh('/actions/runs/'+x.id+'/cancel',{method:'POST'})}
+    say('Stopped '+act.length+' run(s).');
+  }catch(e){say('Failed: '+e.message)}
+};
+</script>
+</body>
+</html>

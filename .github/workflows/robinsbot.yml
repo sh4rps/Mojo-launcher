@@ -1,0 +1,61 @@
+name: robinsbot
+on:
+  workflow_dispatch:
+    inputs:
+      host:      { description: 'Server IP / domain', required: true }
+      port:      { description: 'Server port', default: '25565' }
+      name:      { description: 'Bot name', default: 'robinsbot' }
+      version:   { description: 'Minecraft version (empty = auto)', default: '' }
+      auth:      { description: 'offline (cracked) or microsoft', default: 'offline' }
+      antiafk:   { description: 'Anti-AFK (true/false)', default: 'true' }
+      message:   { description: 'Chat message after joining (optional)', default: '' }
+      owners:    { description: 'Names allowed to whisper commands, comma separated (optional)', default: '' }
+      keepalive: { description: 'Restart itself every ~6h (true/false)', default: 'true' }
+permissions:
+  contents: read
+  actions: write
+# a new run replaces the old one, so changing settings = just start again
+concurrency:
+  group: robinsbot
+  cancel-in-progress: true
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Install
+        working-directory: robinsbot
+        run: npm install --no-audit --no-fund
+      - name: Run bot
+        working-directory: robinsbot
+        env:
+          MC_HOST: ${{ inputs.host }}
+          MC_PORT: ${{ inputs.port }}
+          BOT_NAME: ${{ inputs.name }}
+          MC_VERSION: ${{ inputs.version }}
+          MC_AUTH: ${{ inputs.auth }}
+          ANTI_AFK: ${{ inputs.antiafk }}
+          JOIN_MESSAGE: ${{ inputs.message }}
+          OWNERS: ${{ inputs.owners }}
+          BOT_PASSWORD: ${{ secrets.BOT_PASSWORD }}
+          RUN_MINUTES: '345'
+        run: node index.js
+      - name: Start the next run
+        if: ${{ !cancelled() && inputs.keepalive == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          I_HOST: ${{ inputs.host }}
+          I_PORT: ${{ inputs.port }}
+          I_NAME: ${{ inputs.name }}
+          I_VERSION: ${{ inputs.version }}
+          I_AUTH: ${{ inputs.auth }}
+          I_AFK: ${{ inputs.antiafk }}
+          I_MSG: ${{ inputs.message }}
+          I_OWNERS: ${{ inputs.owners }}
+        run: |
+          gh workflow run robinsbot.yml --repo "$GITHUB_REPOSITORY" \
+            -f host="$I_HOST" -f port="$I_PORT" -f name="$I_NAME" -f version="$I_VERSION" \
+            -f auth="$I_AUTH" -f antiafk="$I_AFK" -f message="$I_MSG" -f owners="$I_OWNERS" -f keepalive=true
