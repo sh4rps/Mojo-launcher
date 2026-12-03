@@ -27,7 +27,7 @@ small{color:var(--mute)}
 <body>
 <main>
 <h1>Robinsbot</h1>
-<p class="sub">Starts a Minecraft bot on GitHub Actions. It joins any server you type in.</p>
+<p class="sub">Minecraft bots and server hosting on GitHub Actions.</p>
 
 <div class="card">
   <label for="repo">GitHub repo (owner/name)</label>
@@ -35,9 +35,11 @@ small{color:var(--mute)}
   <label for="token">Access token</label>
   <input id="token" type="password" placeholder="github_pat_..." autocomplete="off">
   <button class="ghost" id="check">Check token</button>
-  <small>Fine-grained token for this repo: Actions read and write, Secrets read and write, Metadata read. Saved only on this phone.</small>
+  <small>Easiest: a classic token with scopes repo + workflow. Fine-grained: Actions, Secrets and Issues read and write, Metadata read. Saved only on this phone.</small>
 </div>
 
+<div class="btns" style="margin-bottom:12px"><button id="t-bot" style="margin-top:0">Bot</button><button id="t-host" class="ghost" style="margin-top:0">Minecraft Hosting</button></div>
+<div id="tab-bot">
 <div class="card">
   <div class="row">
     <div style="flex:2"><label for="host">Server IP</label><input id="host" placeholder="play.example.com" autocapitalize="off" autocomplete="off"></div>
@@ -71,6 +73,90 @@ small{color:var(--mute)}
   <label for="pw">Password</label>
   <input id="pw" type="password" autocomplete="off" placeholder="bot password">
   <button id="savepw">Save password</button>
+</div>
+</div>
+<div id="tab-host" hidden>
+  <div class="card" id="hlist">
+    <b>Your servers</b>
+    <div id="servers"><small>No servers yet.</small></div>
+    <button id="hnew">+ Create server</button>
+    <small>Runs on GitHub Actions: free, up to 12 GB RAM, restarts itself every ~6 hours. The world is saved to a GitHub artifact.</small>
+  </div>
+
+  <div class="card" id="hform" hidden>
+    <b>Create server</b>
+    <label for="hname">Server name</label><input id="hname" placeholder="survival1" autocapitalize="off" autocomplete="off">
+    <div class="row">
+      <div><label for="hsoft">Software</label><select id="hsoft"><option value="paper">Paper (plugins)</option><option value="purpur">Purpur (plugins)</option><option value="folia">Folia (plugins)</option><option value="fabric">Fabric (mods)</option><option value="vanilla">Vanilla</option></select></div>
+      <div><label for="hver">Version</label><input id="hver" value="latest" list="vers" autocapitalize="off" autocomplete="off"><datalist id="vers"></datalist></div>
+    </div>
+    <div class="row">
+      <div><label for="hram">RAM (GB)</label><select id="hram"></select></div>
+      <div><label for="hmax">Max players</label><input id="hmax" value="20" inputmode="numeric"></div>
+    </div>
+    <div class="row">
+      <div><label for="hmode">Gamemode</label><select id="hmode"><option>survival</option><option>creative</option><option>adventure</option></select></div>
+      <div><label for="hdiff">Difficulty</label><select id="hdiff"><option>easy</option><option selected>normal</option><option>hard</option><option>peaceful</option></select></div>
+    </div>
+    <label for="honline">Who can join</label>
+    <select id="honline"><option value="false">Everyone (cracked allowed)</option><option value="true">Premium accounts only</option></select>
+    <label for="hop">OP names (comma separated)</label><input id="hop" placeholder="YourName" autocapitalize="off">
+    <button id="hcreate">Create</button>
+    <button class="ghost" id="hcancel">Cancel</button>
+  </div>
+
+  <div class="card" id="hdetail" hidden>
+    <div class="btns"><button class="ghost" id="hback" style="flex:0 0 auto;width:auto;padding:12px 16px">&lt; Back</button><b id="htitle" style="align-self:center;margin-top:12px"></b></div>
+    <div id="hstat" style="margin-top:10px"></div>
+    <div class="btns"><button id="hstart">Start</button><button class="ghost" id="hstop">Stop (saves)</button></div>
+    <button class="stop" id="hkill">Force stop</button>
+    <small>Stop saves the world first. Force stop cancels the run right away and may lose the last minutes. The address changes every time the server starts.</small>
+    <label>Console</label>
+    <pre id="hcons" style="max-height:260px;overflow:auto;font-size:.75rem;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap;margin:0"></pre>
+    <div class="row"><div style="flex:3"><input id="hcmd" placeholder="command, e.g. say hello or op Name" autocapitalize="off" autocomplete="off"></div><div><button id="hsend" style="margin-top:0">Send</button></div></div>
+    <small>Console updates every few seconds. Commands reach the server within ~10 seconds.</small>
+  </div>
+
+  <div class="card" id="haddon" hidden>
+    <b>Plugins, data packs, mods</b>
+    <div class="row">
+      <div><label for="atype">Type</label><select id="atype"><option value="plugin">Plugin</option><option value="datapack">Data pack</option><option value="mod">Mod (Fabric)</option></select></div>
+      <div style="flex:2"><label for="aq">Search Modrinth</label><input id="aq" placeholder="essentials, worldedit, ..." autocapitalize="off" autocomplete="off"></div>
+    </div>
+    <button class="ghost" id="asearch">Search</button>
+    <div id="ares"></div>
+    <label for="aurl">Or a direct download link (.jar / .zip)</label>
+    <input id="aurl" placeholder="https://..." autocapitalize="off" autocomplete="off">
+    <button class="ghost" id="aurladd">Add from link</button>
+    <label>Installed on this server</label>
+    <div id="ainst"><small>Nothing yet.</small></div>
+    <small>Plugins and mods load after the next server restart. Data packs: send the command <code>reload</code> in the console.</small>
+  </div>
+
+  <div class="card" id="hset" hidden>
+    <b>Settings</b>
+    <div class="row">
+      <div><label for="sram">RAM (GB)</label><select id="sram"></select></div>
+      <div><label for="smax">Max players</label><input id="smax" inputmode="numeric"></div>
+    </div>
+    <div class="row">
+      <div><label for="ssoft">Software</label><select id="ssoft"><option value="paper">Paper</option><option value="purpur">Purpur</option><option value="folia">Folia</option><option value="fabric">Fabric</option><option value="vanilla">Vanilla</option></select></div>
+      <div><label for="sver">Version</label><input id="sver" list="vers" autocapitalize="off"></div>
+    </div>
+    <div class="row">
+      <div><label for="smode">Gamemode</label><select id="smode"><option>survival</option><option>creative</option><option>adventure</option></select></div>
+      <div><label for="sdiff">Difficulty</label><select id="sdiff"><option>easy</option><option>normal</option><option>hard</option><option>peaceful</option></select></div>
+    </div>
+    <label for="sonline">Who can join</label>
+    <select id="sonline"><option value="false">Everyone (cracked allowed)</option><option value="true">Premium accounts only</option></select>
+    <label for="sop">OP names</label><input id="sop" autocapitalize="off">
+    <label for="sprops">Extra server.properties (key=value; key=value)</label><input id="sprops" placeholder="view-distance=8; pvp=false" autocapitalize="off">
+    <button id="ssave">Save settings</button>
+    <small>Applied the next time the server starts. Changing the software or an older version can break the world.</small>
+    <button class="stop" id="sdel">Delete server and world</button>
+  </div>
+
+  <div class="card"><div id="hlog">Ready.</div></div>
 </div>
 </main>
 <script src="seal.js"></script>
@@ -130,6 +216,144 @@ async function stopRuns(filter){
 }
 $('stop').onclick=async()=>{try{const n=($('name').value.trim()||'robinsbot');await stopRuns(x=>(x.display_title||'').startsWith('bot '+n+' @ '))}catch(e){say('Failed: '+e.message)}};
 $('stopall').onclick=async()=>{try{await stopRuns(()=>true)}catch(e){say('Failed: '+e.message)}};
+/* ---------- tabs ---------- */
+function tab(n){$('tab-bot').hidden=n!=='bot';$('tab-host').hidden=n!=='host';$('t-bot').className=n==='bot'?'':'ghost';$('t-host').className=n==='host'?'':'ghost';try{localStorage.setItem('rb_tab',n)}catch(e){}if(n==='host')hostInit();else stopPoll()}
+$('t-bot').onclick=()=>tab('bot');$('t-host').onclick=()=>tab('host');
+/* ---------- hosting ---------- */
+const HW='mcserver.yml';
+const hsay=t=>{$('hlog').textContent=t};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let servers=[],cur=null,poll=null,hinit=false;
+function loadS(){try{servers=JSON.parse(localStorage.getItem('mchost')||'[]')}catch(e){servers=[]}}
+function saveS(){try{localStorage.setItem('mchost',JSON.stringify(servers))}catch(e){}}
+function ramOpts(sel){sel.innerHTML='';for(let i=1;i<=12;i++){const o=document.createElement('option');o.value=i;o.textContent=i+' GB'+(i===12?' (max)':'');sel.appendChild(o)}}
+function hostInit(){
+  if(!hinit){hinit=true;loadS();ramOpts($('hram'));ramOpts($('sram'));$('hram').value='4';
+    fetch('https://api.modrinth.com/v2/tag/game_version').then(r=>r.json()).then(v=>{const l=v.filter(x=>x.version_type==='release').map(x=>x.version);$('vers').innerHTML=['latest',...l].map(x=>'<option value="'+x+'">').join('')}).catch(()=>{})}
+  showList()
+}
+function show(which){['hlist','hform','hdetail','haddon','hset'].forEach(id=>$(id).hidden=!which.includes(id))}
+async function activeRuns(){const d=await gh('/actions/workflows/'+HW+'/runs?per_page=30');return active(d.workflow_runs)}
+async function showList(){
+  cur=null;stopPoll();show(['hlist']);const box=$('servers');
+  if(!servers.length){box.innerHTML='<small>No servers yet.</small>';return}
+  let act=null;try{act=await activeRuns()}catch(e){}
+  box.innerHTML='';
+  servers.forEach(s=>{const on=act&&act.some(r=>(r.display_title||'')==='mc '+s.name);
+    const b=document.createElement('button');b.className='ghost';b.style.textAlign='left';
+    b.innerHTML='<b>'+esc(s.name)+'</b> &middot; '+esc(s.software)+' '+esc(s.version)+' &middot; '+s.ram+' GB<br><small>'+(act===null?'status unknown':on?'running':'stopped')+'</small>';
+    b.onclick=()=>openServer(s.name);box.appendChild(b)});
+}
+$('hnew').onclick=()=>{show(['hform'])};
+$('hcancel').onclick=showList;
+$('hcreate').onclick=()=>{
+  const name=$('hname').value.trim();
+  if(!/^[A-Za-z0-9_-]{1,40}$/.test(name)){hsay('Name: letters, numbers, - and _ only (max 40).');return}
+  if(servers.some(s=>s.name===name)){hsay('A server with this name exists.');return}
+  servers.push({name,software:$('hsoft').value,version:$('hver').value.trim()||'latest',ram:+$('hram').value,gamemode:$('hmode').value,difficulty:$('hdiff').value,
+    maxplayers:$('hmax').value.trim()||'20',online:$('honline').value,op:$('hop').value.trim(),props:'',addons:[],issue:'',statusId:0});
+  saveS();hsay('Created. Open it and press Start.');showList();
+};
+function srv(){return servers.find(s=>s.name===cur)}
+function openServer(n){
+  cur=n;const s=srv();show(['hdetail','haddon','hset']);$('htitle').textContent=s.name;
+  $('sram').value=s.ram;$('smax').value=s.maxplayers;$('ssoft').value=s.software;$('sver').value=s.version;$('smode').value=s.gamemode;$('sdiff').value=s.difficulty;
+  $('sonline').value=s.online;$('sop').value=s.op;$('sprops').value=s.props;
+  $('hcons').textContent='';$('hstat').textContent='Checking...';$('ares').innerHTML='';renderAddons();refresh();stopPoll();poll=setInterval(refresh,6000);
+}
+function stopPoll(){if(poll){clearInterval(poll);poll=null}}
+$('hback').onclick=showList;
+async function ensureIssue(s){
+  if(s.issue)return s.issue;
+  const i=await gh('/issues',{method:'POST',body:JSON.stringify({title:'mc: '+s.name,body:'Control channel for Minecraft server "'+s.name+'". Please do not close or edit this issue.'})});
+  s.issue=String(i.number);saveS();return s.issue;
+}
+async function statusOf(s){
+  if(!s.issue)return null;
+  const parse=b=>{const m=/<!--mcstatus:([^|]+)\|(\{.*?\})-->/s.exec(b);if(!m||m[1]!==s.name)return null;let j;try{j=JSON.parse(m[2])}catch(e){return null}const t=/```\n([\s\S]*?)\n```/.exec(b);return {j,log:t?t[1]:''}};
+  if(s.statusId){try{const c=await gh('/issues/comments/'+s.statusId);const p=parse(c.body);if(p)return p}catch(e){}}
+  for(let pg=1;pg<=5;pg++){const cs=await gh('/issues/'+s.issue+'/comments?per_page=100&page='+pg);if(!cs.length)break;
+    for(const c of cs){const p=parse(c.body);if(p){s.statusId=c.id;saveS();return p}}}
+  return null;
+}
+async function refresh(){
+  const s=srv();if(!s)return;
+  try{
+    const [act,st]=await Promise.all([activeRuns(),statusOf(s)]);
+    const on=act.some(r=>(r.display_title||'')==='mc '+s.name);
+    const age=st?Math.round(Date.now()/1000-st.j.updated):0;
+    let t;
+    if(!on)t='<b>Stopped</b>'+(st?' <small>(last: '+esc(st.j.state)+')</small>':'');
+    else if(!st||age>240)t='<b>Starting...</b> <small>waiting for the runner (about 1-2 minutes)</small>';
+    else t='<b>'+esc(st.j.state[0].toUpperCase()+st.j.state.slice(1))+'</b> &middot; '+esc(st.j.software)+' '+esc(st.j.version);
+    if(on&&st&&st.j.addr)t+='<br>Address: <code id="haddr">'+esc(st.j.addr)+'</code> <button class="ghost" id="hcopy" style="width:auto;padding:4px 10px;margin:0">Copy</button>';
+    else if(on&&st&&st.j.state==='online')t+='<br><small>Waiting for the tunnel address...</small>';
+    if(on&&st&&st.j.players&&st.j.players.length)t+='<br><small>Players: '+esc(st.j.players.join(', '))+'</small>';
+    $('hstat').innerHTML=t;
+    const c=$('hcopy');if(c)c.onclick=()=>{const a=$('haddr').textContent;try{navigator.clipboard.writeText(a)}catch(e){}hsay('Copied '+a)};
+    if(st){const el=$('hcons');const near=el.scrollHeight-el.scrollTop-el.clientHeight<40;el.textContent=st.log;if(near||!el.dataset.d){el.scrollTop=el.scrollHeight;el.dataset.d=1}}
+  }catch(e){$('hstat').textContent='Failed: '+e.message}
+}
+function addonStr(s){return s.addons.map(a=>a.url?'url:'+a.type+':'+a.url:a.type+':'+a.slug).join(',')}
+$('hstart').onclick=async()=>{
+  const s=srv();if(!s)return;
+  try{
+    hsay('Starting...');const issue=await ensureIssue(s);
+    const act=await activeRuns();if(act.some(r=>(r.display_title||'')==='mc '+s.name)){hsay('Already running. (Starting again would restart it.)');return}
+    await gh('/actions/workflows/'+HW+'/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{name:s.name,software:s.software,version:s.version,ram:String(s.ram),gamemode:s.gamemode,difficulty:s.difficulty,maxplayers:String(s.maxplayers),online:String(s.online),op:s.op,addons:addonStr(s),props:s.props,issue,keepalive:'true'}})});
+    hsay('Started. It takes 1-2 minutes: runner, jar download, world load. The address shows above when ready.');setTimeout(refresh,5000);
+  }catch(e){hsay('Failed: '+e.message)}
+};
+async function post(s,body){const issue=await ensureIssue(s);await gh('/issues/'+issue+'/comments',{method:'POST',body:JSON.stringify({body})})}
+$('hstop').onclick=async()=>{const s=srv();try{await post(s,'/__stop');hsay('Stop sent. It saves the world and shuts down within ~30 seconds.')}catch(e){hsay('Failed: '+e.message)}};
+$('hkill').onclick=async()=>{const s=srv();if(!confirm('Force stop? The last minutes of progress may be lost.'))return;
+  try{const act=(await activeRuns()).filter(r=>(r.display_title||'')==='mc '+s.name);if(!act.length){hsay('Not running.');return}for(const r of act)await gh('/actions/runs/'+r.id+'/cancel',{method:'POST'});hsay('Force stop sent.')}catch(e){hsay('Failed: '+e.message)}};
+$('hsend').onclick=async()=>{const s=srv();const c=$('hcmd').value.trim().replace(/^\//,'');if(!c)return;
+  try{await post(s,'/'+c);$('hcmd').value='';hsay('Sent: '+c+' (appears in the console in a few seconds)')}catch(e){hsay('Failed: '+e.message)}};
+$('hcmd').addEventListener('keydown',e=>{if(e.key==='Enter')$('hsend').click()});
+/* addons */
+function renderAddons(){
+  const s=srv();const box=$('ainst');if(!s.addons.length){box.innerHTML='<small>Nothing yet.</small>';return}
+  box.innerHTML='';
+  s.addons.forEach((a,i)=>{const d=document.createElement('div');d.style.cssText='display:flex;gap:8px;align-items:center;margin-top:8px';
+    d.innerHTML='<div style="flex:1;font-size:.9rem"><b>'+esc(a.title||a.slug||a.url)+'</b><br><small>'+a.type+'</small></div>';
+    const b=document.createElement('button');b.className='ghost';b.textContent='Remove';b.style.cssText='width:auto;margin:0;padding:6px 12px';
+    b.onclick=()=>{s.addons.splice(i,1);saveS();renderAddons();hsay('Removed from the list. The file stays in the world until you delete it from the console/files.')};d.appendChild(b);box.appendChild(d)});
+}
+async function liveInstall(s,a){
+  try{const act=await activeRuns();if(act.some(r=>(r.display_title||'')==='mc '+s.name))await post(s,a.url?'/installurl '+a.type+' '+a.url:'/install '+a.type+' '+a.slug)}catch(e){hsay('Added to the list, but live install failed: '+e.message)}
+}
+async function addAddon(a){const s=srv();if(s.addons.some(x=>x.type===a.type&&(x.slug||x.url)===(a.slug||a.url))){hsay('Already added.');return}
+  s.addons.push(a);saveS();renderAddons();await liveInstall(s,a);hsay('Added '+(a.title||a.slug||a.url)+'. If the server is running it downloads now; otherwise on the next start.')}
+$('asearch').onclick=async()=>{
+  const s=srv(),type=$('atype').value,q=$('aq').value.trim();if(!q){hsay('Type something to search.');return}
+  try{
+    hsay('Searching...');
+    const f=[['project_type:'+type]];if(type==='mod')f.push(['categories:fabric']);if(type==='plugin')f.push(['categories:paper','categories:spigot','categories:bukkit','categories:purpur','categories:folia']);
+    if(/^\d/.test(s.version))f.push(['versions:'+s.version]);
+    const r=await (await fetch('https://api.modrinth.com/v2/search?limit=12&query='+encodeURIComponent(q)+'&facets='+encodeURIComponent(JSON.stringify(f)))).json();
+    const box=$('ares');box.innerHTML='';
+    if(!r.hits||!r.hits.length){box.innerHTML='<small>Nothing found for this version.</small>';hsay('');return}
+    r.hits.forEach(h=>{const d=document.createElement('div');d.style.cssText='display:flex;gap:8px;align-items:center;margin-top:10px';
+      d.innerHTML='<div style="flex:1;font-size:.9rem"><b>'+esc(h.title)+'</b><br><small>'+esc((h.description||'').slice(0,90))+'</small></div>';
+      const b=document.createElement('button');b.textContent='Add';b.style.cssText='width:auto;margin:0;padding:6px 14px';
+      b.onclick=()=>addAddon({type,slug:h.slug,title:h.title});d.appendChild(b);box.appendChild(d)});
+    hsay('');
+  }catch(e){hsay('Search failed: '+e.message)}
+};
+$('aq').addEventListener('keydown',e=>{if(e.key==='Enter')$('asearch').click()});
+$('aurladd').onclick=()=>{const u=$('aurl').value.trim();if(!/^https:\/\/\S+$/.test(u)){hsay('Needs a full https:// link.');return}addAddon({type:$('atype').value,url:u,title:u.split('?')[0].split('/').pop()});$('aurl').value=''};
+/* settings */
+$('ssave').onclick=()=>{const s=srv();
+  Object.assign(s,{ram:+$('sram').value,maxplayers:$('smax').value.trim()||'20',software:$('ssoft').value,version:$('sver').value.trim()||'latest',gamemode:$('smode').value,difficulty:$('sdiff').value,online:$('sonline').value,op:$('sop').value.trim(),props:$('sprops').value.trim()});
+  saveS();hsay('Saved. It applies on the next start.')};
+$('sdel').onclick=async()=>{const s=srv();if(!confirm('Delete "'+s.name+'" and its saved world? This cannot be undone.'))return;
+  try{
+    const act=(await activeRuns()).filter(r=>(r.display_title||'')==='mc '+s.name);for(const r of act)await gh('/actions/runs/'+r.id+'/cancel',{method:'POST'});
+    const a=await gh('/actions/artifacts?name=data-'+encodeURIComponent(s.name)+'&per_page=30');for(const x of a.artifacts)await gh('/actions/artifacts/'+x.id,{method:'DELETE'});
+    servers=servers.filter(x=>x!==s);saveS();hsay('Deleted.');showList();
+  }catch(e){hsay('Failed: '+e.message)}};
+try{const t=localStorage.getItem('rb_tab');if(t==='host')tab('host')}catch(e){}
 </script>
 </body>
 </html>
