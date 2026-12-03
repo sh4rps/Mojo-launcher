@@ -5,13 +5,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: tcp reach
-        run: |
-          for h in "bore.pub 7835" "serveo.net 22" "a.pinggy.io 443" "free.pinggy.io 443" "localhost.run 22" "connect.ngrok-agent.com 443" "ply.gg 443" "tunnel.playit.gg 5525"; do
-            set -- $h; timeout 6 bash -c "echo > /dev/tcp/$1/$2" 2>/dev/null && echo "OPEN $h" || echo "closed $h"; done
-      - name: pinggy tcp
-        run: |
-          (timeout 40 ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -p 443 -R0:localhost:25565 tcp@a.pinggy.io < /dev/null 2>&1 | head -30) || true
       - name: serveo tcp
         run: |
-          (timeout 25 ssh -o StrictHostKeyChecking=no -R 0:localhost:25565 serveo.net < /dev/null 2>&1 | head -10) || true
+          timeout 30 ssh -tt -o StrictHostKeyChecking=no -o ServerAliveInterval=20 -R 25565:localhost:25565 serveo.net > serveo.txt 2>&1 < /dev/null || true
+          cat serveo.txt | head -15
+      - name: playit
+        run: |
+          curl -sL -o playit https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64 && chmod +x playit && ls -la playit
+          timeout 25 ./playit > playit.txt 2>&1 || true
+          cat playit.txt | head -25
