@@ -1,0 +1,92 @@
+name: mcserver
+run-name: mc ${{ inputs.name }}
+on:
+  workflow_dispatch:
+    inputs:
+      name:       { description: 'Server name (letters, numbers, dash)', required: true }
+      software:   { description: 'paper / purpur / folia / fabric / vanilla', default: 'paper' }
+      version:    { description: 'Minecraft version (latest = newest)', default: 'latest' }
+      ram:        { description: 'RAM in GB (1-12)', default: '4' }
+      gamemode:   { description: 'survival / creative / adventure', default: 'survival' }
+      difficulty: { description: 'peaceful / easy / normal / hard', default: 'normal' }
+      maxplayers: { description: 'Max players', default: '20' }
+      online:     { description: 'online-mode (true = premium only, false = cracked allowed)', default: 'false' }
+      op:         { description: 'Player names to make OP, comma separated', default: '' }
+      addons:     { description: 'plugin:slug, datapack:slug, mod:slug, url:plugin:https://... (comma separated)', default: '' }
+      props:      { description: 'Extra server.properties as key=value;key=value', default: '' }
+      issue:      { description: 'Control issue number (panel fills this)', default: '' }
+      keepalive:  { description: 'Restart on a new runner every ~6h (true/false)', default: 'true' }
+permissions:
+  contents: read
+  actions: write
+  issues: write
+concurrency:
+  group: mcserver-${{ inputs.name }}
+  cancel-in-progress: true
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-java@v4
+        continue-on-error: true
+        with: { distribution: temurin, java-version: '25' }
+      - name: Validate name
+        env: { N: '${{ inputs.name }}' }
+        run: |
+          echo "$N" | grep -Eq '^[A-Za-z0-9_-]{1,40}$' || { echo "bad name"; exit 1; }
+      - name: Restore world data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ inputs.name }}
+        run: |
+          mkdir -p server
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=data-$N&per_page=1" --jq '.artifacts[0] | select(.expired==false) | .id' || true)
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > outer.zip
+            unzip -q -o outer.zip -d restore && unzip -q -o restore/data.zip -d server
+            echo "restored artifact $id"
+          else echo "no saved data, fresh server"; fi
+      - name: Run server
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NAME: ${{ inputs.name }}
+          SOFTWARE: ${{ inputs.software }}
+          VERSION: ${{ inputs.version }}
+          RAM: ${{ inputs.ram }}
+          GAMEMODE: ${{ inputs.gamemode }}
+          DIFFICULTY: ${{ inputs.difficulty }}
+          MAXPLAYERS: ${{ inputs.maxplayers }}
+          ONLINE: ${{ inputs.online }}
+          OP: ${{ inputs.op }}
+          ADDONS: ${{ inputs.addons }}
+          PROPS: ${{ inputs.props }}
+          ISSUE: ${{ inputs.issue }}
+          RUN_MINUTES: '338'
+        run: python3 mchost/host.py
+      - name: Pack world data
+        if: ${{ always() }}
+        run: |
+          [ -d server ] || exit 0
+          cd server && zip -q -r ../data.zip . -x 'logs/*' 'cache/*' 'libraries/*' 'versions/*' '*.jar' || true
+          ls -la ../data.zip
+      - name: Save world data
+        if: ${{ always() && hashFiles('data.zip') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-${{ inputs.name }}
+          path: data.zip
+          overwrite: true
+          compression-level: 0
+          retention-days: 90
+      - name: Start the next run
+        if: ${{ !cancelled() && inputs.keepalive == 'true' && steps.run.outputs.restart == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IN: ${{ toJSON(inputs) }}
+        run: echo "$IN" | gh workflow run mcserver.yml --repo "$GITHUB_REPOSITORY" --json
