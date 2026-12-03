@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "flashbacktouch",
+  "version": "${version}",
+  "name": "Flashback Touch",
+  "description": "Touch-friendly Flashback controls made of normal Minecraft buttons (no ImGui, no OpenGL): record, pause, save, replay list, play/pause/seek. Works with VulkanMod on Android.",
+  "authors": ["Robin"],
+  "environment": "client",
+  "entrypoints": { "client": ["dev.robin.fbtouch.FbTouch"] },
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*", "flashback": "*" }
+}
