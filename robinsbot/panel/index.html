@@ -34,7 +34,8 @@ small{color:var(--mute)}
   <input id="repo" value="sh4rps/Mojo-launcher" autocapitalize="off" autocomplete="off">
   <label for="token">Access token</label>
   <input id="token" type="password" placeholder="github_pat_..." autocomplete="off">
-  <small>Fine-grained token for this repo with Actions: read and write. Saved only in this browser.</small>
+  <button class="ghost" id="check">Check token</button>
+  <small>Fine-grained token for this repo: Actions read and write, Secrets read and write, Metadata read. Saved only on this phone.</small>
 </div>
 
 <div class="card">
@@ -63,25 +64,43 @@ small{color:var(--mute)}
 <div class="card"><div id="log">Ready.</div></div>
 
 <div class="card">
-  <b>Bot password</b><br>
-  <small>The password is not typed here, so it never ends up in the public repo. Add it once as a secret named <code>BOT_PASSWORD</code>:
-  <a id="secretlink" href="#" target="_blank" rel="noopener">open the secrets page</a> → New repository secret. The bot uses it for /register and /login.</small>
+  <b>Bot password</b>
+  <small><br>Used for /register and /login on the server. It is encrypted on your phone and stored as the GitHub secret <code>BOT_PASSWORD</code>, never in the repo. Start the bot again after changing it. The token needs "Secrets: read and write" too.</small>
+  <label for="pw">Password</label>
+  <input id="pw" type="password" autocomplete="off" placeholder="bot password">
+  <button id="savepw">Save password</button>
 </div>
 </main>
+<script src="seal.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const F=['repo','token','host','port','name','version','auth','afk','msg','owners','keep'];
 try{const s=JSON.parse(localStorage.getItem('robinsbot')||'{}');F.forEach(k=>{if(s[k]!==undefined)$(k).value=s[k]})}catch(e){}
 function save(){try{const s={};F.forEach(k=>s[k]=$(k).value);localStorage.setItem('robinsbot',JSON.stringify(s))}catch(e){}}
-function link(){$('secretlink').href='https://github.com/'+$('repo').value.trim()+'/settings/secrets/actions/new'}
+function link(){}
 F.forEach(k=>$(k).addEventListener('input',()=>{save();link()}));link();
 const say=t=>{$('log').textContent=t};
 async function gh(path,opt={}){
   const r=await fetch('https://api.github.com/repos/'+$('repo').value.trim()+path,{...opt,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+$('token').value.trim(),'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'}});
-  if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(r.status+' '+m)}
+  if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}const hint=r.status===401?' - the token is wrong or expired: make a new one and paste the whole github_pat_... text':r.status===403?' - the token lacks a permission (Actions and Secrets need read and write)':r.status===404?' - repo name wrong, or the token cannot see this repo':'';throw new Error(r.status+' '+m+hint)}
   return r.status===204?null:r.json();
 }
 const WF='robinsbot.yml';
+$('savepw').onclick=async()=>{
+  const pw=$('pw').value;
+  if(!pw){say('Type the password first.');return}
+  try{
+    say('Saving password...');
+    const k=await gh('/actions/secrets/public-key');
+    const enc=Seal.seal(k.key,pw);
+    await gh('/actions/secrets/BOT_PASSWORD',{method:'PUT',body:JSON.stringify({encrypted_value:enc,key_id:k.key_id})});
+    $('pw').value='';
+    say('Password saved. Press Start so the bot uses it.');
+  }catch(e){say('Failed: '+e.message)}
+};
+$('check').onclick=async()=>{
+  try{const r=await gh('');say('Token works. Repo: '+r.full_name)}catch(e){say('Failed: '+e.message)}
+};
 async function runs(){const d=await gh('/actions/workflows/'+WF+'/runs?per_page=5');return d.workflow_runs}
 $('start').onclick=async()=>{
   if(!$('host').value.trim()){say('Type the server IP first.');return}

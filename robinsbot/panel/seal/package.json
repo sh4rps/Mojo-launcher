@@ -1,0 +1,1 @@
+{ "name": "seal", "private": true, "version": "1.0.0", "dependencies": { "tweetnacl": "^1.0.3", "blakejs": "^1.2.1", "esbuild": "^0.24.0" } }

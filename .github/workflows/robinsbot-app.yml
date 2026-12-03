@@ -14,8 +14,12 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Build seal.js (password encryption)
+        run: sh robinsbot/panel/build-seal.sh
       - name: Use the latest panel
-        run: cp robinsbot/panel/index.html robinsbot-app/app/src/main/assets/index.html
+        run: cp robinsbot/panel/index.html robinsbot/panel/seal.js robinsbot-app/app/src/main/assets/
       - name: Build
         working-directory: robinsbot-app
         run: gradle --no-daemon assembleDebug
