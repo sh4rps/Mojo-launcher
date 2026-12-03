@@ -230,6 +230,7 @@ def tunnel():
     while not stop_done.is_set():
         p = subprocess.Popen([os.path.join(bin_dir, 'bore'), 'local', '25565', '--to', 'bore.pub'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         for line in p.stdout:
+            log('[bore] ' + line.strip()[:200])
             m = re.search(r'bore\.pub:(\d+)', line)
             if m: STATE['addr'] = f'bore.pub:{m.group(1)}'; log(f'[host] tunnel address {STATE["addr"]}')
             if stop_done.is_set(): break
