@@ -6,8 +6,8 @@ android {
         applicationId 'dev.robin.robinsbot'
         minSdk 24
         targetSdk 34
-        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger() + 100
-        versionName '1.' + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+        versionCode = ((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger() + 100)
+        versionName = '1.' + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
     }
     signingConfigs {
         fixed { storeFile file('robinsbot.jks'); storePassword 'robinsbot123'; keyAlias 'robinsbot'; keyPassword 'robinsbot123' }
