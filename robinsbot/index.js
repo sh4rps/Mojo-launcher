@@ -14,10 +14,11 @@ const JOIN_MSG = env('JOIN_MESSAGE', '')
 const OWNERS = env('OWNERS', '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
 const RUN_MINUTES = parseInt(env('RUN_MINUTES', '345'), 10)
 
+if (!PASSWORD) console.log('NOTE: BOT_PASSWORD secret is empty. Servers with /login or /register will kick the bot. Set it in the app (Save password).')
 if (!HOST) { console.error('MC_HOST is empty: give the server IP in the panel / workflow form'); process.exit(1) }
 
 const started = Date.now()
-let bot, stopping = false, attempts = 0, afkTimer, statusTimer
+let bot, stopping = false, attempts = 0, afkTimer, statusTimer, joinedAt = 0, shortFails = 0, lastKick = ''
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a)
 
@@ -34,6 +35,7 @@ function connect() {
 
   bot.once('spawn', () => {
     attempts = 0
+    joinedAt = Date.now()
     log('joined the server as', bot.username)
     if (JOIN_MSG) setTimeout(() => bot.chat(JOIN_MSG), 3000)
     clearInterval(afkTimer)
@@ -56,9 +58,9 @@ function connect() {
     const m = msg.toLowerCase()
     log('[chat]', msg)
     if (!PASSWORD || loggedIn) return
-    if (m.includes('/register')) { bot.chat(`/register ${PASSWORD} ${PASSWORD}`); log('sent /register') }
-    else if (m.includes('/login') || m.includes('please login') || m.includes('please log in')) { bot.chat(`/login ${PASSWORD}`); log('sent /login') }
-    else if (m.includes('successfully logged') || m.includes('successful login') || m.includes('registered successfully')) { loggedIn = true }
+    if (m.includes('/register') || m.includes('/reg ')) { bot.chat(`/register ${PASSWORD} ${PASSWORD}`); log('sent /register') }
+    else if (m.includes('/login') || m.includes('/l ') || m.includes('please login') || m.includes('please log in') || m.includes('log in with')) { bot.chat(`/login ${PASSWORD}`); log('sent /login') }
+    else if (m.includes('successfully logged') || m.includes('successful login') || m.includes('registered successfully') || m.includes('logged in') || m.includes('successfully registered')) { loggedIn = true; log('login accepted') }
   })
 
   // owner commands by whisper: !say <text>, !jump, !quit
@@ -70,14 +72,25 @@ function connect() {
     else if (cmd === '!quit') { stopping = true; bot.quit() }
   })
 
-  bot.on('kicked', (reason) => log('kicked:', typeof reason === 'string' ? reason : JSON.stringify(reason)))
+  bot.on('kicked', (reason) => {
+    lastKick = typeof reason === 'string' ? reason : JSON.stringify(reason)
+    log('KICKED:', lastKick)
+    const k = lastKick.toLowerCase()
+    if (!PASSWORD && (k.includes('login') || k.includes('register') || k.includes('log in') || k.includes('authenticat'))) {
+      log('=> the server wants a login but BOT_PASSWORD is empty. Save the password in the app, then press Start.')
+    }
+    if (k.includes('banned')) { log('=> banned on this server, giving up'); stopping = true }
+  })
   bot.on('error', (err) => log('error:', err && err.message ? err.message : err))
   bot.on('end', (reason) => {
     clearInterval(afkTimer)
     log('disconnected:', reason)
     if (stopping) return process.exit(0)
-    const wait = Math.min(60, 5 * attempts)
-    log(`reconnecting in ${wait}s`)
+    // joined and was thrown out within a minute: wait longer each time so the server does not see a join/leave spam
+    if (joinedAt && Date.now() - joinedAt < 60000) shortFails++; else shortFails = 0
+    joinedAt = 0
+    const wait = shortFails > 0 ? Math.min(300, 20 * Math.pow(2, shortFails - 1)) : Math.min(60, 5 * attempts)
+    log(`reconnecting in ${wait}s` + (lastKick ? ` (last kick: ${lastKick.slice(0, 120)})` : ''))
     setTimeout(connect, wait * 1000)
   })
 }
