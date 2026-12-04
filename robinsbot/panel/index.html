@@ -38,7 +38,7 @@ small{color:var(--mute)}
   <small>Easiest: a classic token with scopes repo + workflow. Fine-grained: Actions, Secrets and Issues read and write, Metadata read. Saved only on this phone.</small>
 </div>
 
-<div class="btns" style="margin-bottom:12px"><button id="t-bot" style="margin-top:0">Bot</button><button id="t-host" class="ghost" style="margin-top:0">Minecraft Hosting</button></div>
+<div class="btns" style="margin-bottom:12px"><button id="t-bot" style="margin-top:0">Bot</button><button id="t-host" class="ghost" style="margin-top:0">Create Domain</button></div>
 <div id="tab-bot">
 <div class="card">
   <div class="row">
@@ -82,109 +82,27 @@ small{color:var(--mute)}
 </div>
 </div>
 <div id="tab-host" hidden>
-  <div class="card" id="hlist">
-    <b>Your servers</b>
-    <div id="servers"><small>No servers yet.</small></div>
-    <button id="hnew">+ Create server</button>
-    <small>Runs on GitHub Actions: free, up to 12 GB RAM, restarts itself every ~6 hours. The world is saved to a GitHub artifact.</small>
+  <div class="card">
+    <b>Create domain</b>
+    <small><br>Point your own domain at any Minecraft server (it can be hosted anywhere). Players type only the domain, no port. Java edition.</small>
+    <label for="ddomain">Domain or subdomain</label>
+    <input id="ddomain" placeholder="play.yourdomain.gg" autocapitalize="off" autocomplete="off">
+    <div class="row">
+      <div style="flex:2"><label for="dtarget">Server IP (or host)</label><input id="dtarget" placeholder="123.45.67.89" autocapitalize="off" autocomplete="off"></div>
+      <div><label for="dport">Port</label><input id="dport" value="25565" inputmode="numeric"></div>
+    </div>
+    <button id="dset">Create / change IP</button>
+    <small>Same domain again with a new IP or port = the IP is changed.</small>
   </div>
 
-  <div class="card" id="hform" hidden>
-    <b>Create server</b>
-    <label for="hname">Server name</label><input id="hname" placeholder="survival1" autocapitalize="off" autocomplete="off">
-    <div class="row">
-      <div><label for="hsoft">Software</label><select id="hsoft"><option value="paper">Paper (plugins)</option><option value="purpur">Purpur (plugins)</option><option value="folia">Folia (plugins)</option><option value="fabric">Fabric (mods)</option><option value="vanilla">Vanilla</option></select></div>
-      <div><label for="hver">Version</label><input id="hver" value="latest" list="vers" autocapitalize="off" autocomplete="off"><datalist id="vers"></datalist></div>
-    </div>
-    <div class="row">
-      <div><label for="hram">RAM (GB)</label><select id="hram"></select></div>
-      <div><label for="hmax">Max players</label><input id="hmax" value="20" inputmode="numeric"></div>
-    </div>
-    <div class="row">
-      <div><label for="hmode">Gamemode</label><select id="hmode"><option>survival</option><option>creative</option><option>adventure</option></select></div>
-      <div><label for="hdiff">Difficulty</label><select id="hdiff"><option>easy</option><option selected>normal</option><option>hard</option><option>peaceful</option></select></div>
-    </div>
-    <label for="honline">Who can join</label>
-    <select id="honline"><option value="false">Everyone (cracked allowed)</option><option value="true">Premium accounts only</option></select>
-    <label for="hop">OP names (comma separated)</label><input id="hop" placeholder="YourName" autocapitalize="off">
-    <label for="hdomain">Custom domain (optional)</label><input id="hdomain" placeholder="play.yourdomain.gg" autocapitalize="off" autocomplete="off">
-    <button id="hcreate">Create</button>
-    <button class="ghost" id="hcancel">Cancel</button>
+  <div class="card">
+    <b>Your domains</b>
+    <div id="dlist"><small>No domains yet.</small></div>
   </div>
 
-  <div class="card" id="hdetail" hidden>
-    <div class="btns"><button class="ghost" id="hback" style="flex:0 0 auto;width:auto;padding:12px 16px">&lt; Back</button><b id="htitle" style="align-self:center;margin-top:12px"></b></div>
-    <div id="hstat" style="margin-top:10px"></div>
-    <div class="btns"><button id="hstart">Start</button><button class="ghost" id="hstop">Stop (saves)</button></div>
-    <div class="btns"><button class="ghost" id="hrestart">Restart</button><button class="stop" id="hkill">Force stop</button></div>
-    <small>Stop saves the world first. Restart reboots the server in about a minute, same address. Force stop cancels the run right away and may lose the last minutes. The address changes every time the server starts.</small>
-    <div style="display:flex;justify-content:space-between;align-items:center"><label style="margin:10px 0 4px">Console</label>
-      <span style="font-size:.8rem;color:var(--mute)"><label style="display:inline;margin:0"><input type="checkbox" id="hauto" checked style="width:auto"> auto-scroll</label> &nbsp; <a href="#" id="hcopylog">copy</a></span></div>
-    <input id="hfilter" placeholder="filter lines (e.g. WARN, Steve)" autocapitalize="off" autocomplete="off" style="margin-bottom:6px;padding:6px 10px;font-size:.85rem">
-    <div id="hcons" style="height:340px;overflow:auto;font:12px/1.35 monospace;background:#0d1117;color:#d0d7de;border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-word"></div>
-    <div id="hchips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
-    <div class="row" style="margin-top:8px"><div style="flex:3"><input id="hcmd" placeholder="command (arrow up = previous)" autocapitalize="off" autocomplete="off"></div><div><button id="hsend" style="margin-top:0">Send</button></div></div>
-    <small>Console updates every few seconds. Commands reach the server within ~10 seconds.</small>
-  </div>
-
-  <div class="card" id="hfiles" hidden>
-    <b>Server files</b>
-    <div id="fpath" style="font-size:.85rem;color:var(--mute);margin-top:6px">/</div>
-    <button class="ghost" id="fload">Open / refresh</button>
-    <div id="flist"></div>
-    <div id="fedit" hidden>
-      <label id="fname"></label>
-      <textarea id="ftext" rows="12" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:12px/1.4 monospace" autocapitalize="off" spellcheck="false"></textarea>
-      <div class="btns"><button id="fsave">Save file</button><button class="stop" id="fdel">Delete</button></div>
-    </div>
-    <small>Works while the server is running (files live on the runner). Text files up to 40 KB: server.properties, ops.json, plugin configs. Restart the server (or use the plugin's reload) to apply edits.</small>
-  </div>
-
-  <div class="card" id="haddon" hidden>
-    <b>Plugins, data packs, mods</b>
-    <div class="row">
-      <div><label for="atype">Type</label><select id="atype"><option value="plugin">Plugin</option><option value="datapack">Data pack</option><option value="mod">Mod (Fabric)</option></select></div>
-      <div style="flex:2"><label for="aq">Search Modrinth</label><input id="aq" placeholder="essentials, worldedit, ..." autocapitalize="off" autocomplete="off"></div>
-    </div>
-    <button class="ghost" id="asearch">Search</button>
-    <div id="ares"></div>
-    <button id="aup" class="ghost">Upload a file from this phone</button>
-    <small id="aupnote">Pick a .jar (plugin / mod) or .zip (data pack) with the Type chosen above. Max 2 GB (GitHub limit). The file is stored in this repo's releases, so it is public.</small>
-    <label for="aurl">Or a direct download link (.jar / .zip)</label>
-    <input id="aurl" placeholder="https://..." autocapitalize="off" autocomplete="off">
-    <button class="ghost" id="aurladd">Add from link</button>
-    <label>Installed on this server</label>
-    <div id="ainst"><small>Nothing yet.</small></div>
-    <small>Plugins and mods load after the next server restart. Data packs: send the command <code>reload</code> in the console.</small>
-  </div>
-
-  <div class="card" id="hset" hidden>
-    <b>Settings</b>
-    <div class="row">
-      <div><label for="sram">RAM (GB)</label><select id="sram"></select></div>
-      <div><label for="smax">Max players</label><input id="smax" inputmode="numeric"></div>
-    </div>
-    <div class="row">
-      <div><label for="ssoft">Software</label><select id="ssoft"><option value="paper">Paper</option><option value="purpur">Purpur</option><option value="folia">Folia</option><option value="fabric">Fabric</option><option value="vanilla">Vanilla</option></select></div>
-      <div><label for="sver">Version</label><input id="sver" list="vers" autocapitalize="off"></div>
-    </div>
-    <div class="row">
-      <div><label for="smode">Gamemode</label><select id="smode"><option>survival</option><option>creative</option><option>adventure</option></select></div>
-      <div><label for="sdiff">Difficulty</label><select id="sdiff"><option>easy</option><option>normal</option><option>hard</option><option>peaceful</option></select></div>
-    </div>
-    <label for="sonline">Who can join</label>
-    <select id="sonline"><option value="false">Everyone (cracked allowed)</option><option value="true">Premium accounts only</option></select>
-    <label for="sop">OP names</label><input id="sop" autocapitalize="off">
-    <label for="sdomain">Custom domain (needs the Cloudflare setup below)</label><input id="sdomain" placeholder="play.yourdomain.gg" autocapitalize="off" autocomplete="off">
-    <label for="sprops">Extra server.properties (key=value; key=value)</label><input id="sprops" placeholder="view-distance=8; pvp=false" autocapitalize="off">
-    <button id="ssave">Save settings</button>
-    <small>Applied the next time the server starts. Changing the software or an older version can break the world.</small>
-    <button class="stop" id="sdel">Delete server and world</button>
-  </div>
-
-  <div class="card" id="hdns">
-    <b>Custom domain (your own name, no port)</b>
-    <small><br>1) Buy a domain (.com, .net, .fun, .gg ...) anywhere. 2) Add it to Cloudflare (free) and set the registrar's nameservers to Cloudflare's. 3) In Cloudflare make an API token: "Edit zone DNS" + Zone read. 4) Paste it here, then type a name like <code>survival.yourdomain.gg</code> in the server settings. Every start, the panel's server points that name at the new tunnel address automatically; players type only the name. Java edition only.</small>
+  <div class="card">
+    <b>Cloudflare token (one time)</b>
+    <small><br>1) Buy a domain (.com, .net, .fun, .gg ...) anywhere. 2) Add it to Cloudflare (free) and set the registrar's nameservers to the ones Cloudflare shows. 3) Cloudflare > My Profile > API Tokens > Create Token > "Edit zone DNS" template (it includes Zone read). 4) Paste the token here and save.</small>
     <label for="cftoken">Cloudflare API token</label>
     <input id="cftoken" type="password" autocomplete="off" placeholder="paste token">
     <button id="cfsave">Save token</button>
@@ -252,184 +170,54 @@ async function stopRuns(filter){
 $('stop').onclick=async()=>{try{const n=($('name').value.trim()||'robinsbot');await stopRuns(x=>(x.display_title||'').startsWith('bot '+n+' @ '))}catch(e){say('Failed: '+e.message)}};
 $('stopall').onclick=async()=>{try{await stopRuns(()=>true)}catch(e){say('Failed: '+e.message)}};
 /* ---------- tabs ---------- */
-function tab(n){$('tab-bot').hidden=n!=='bot';$('tab-host').hidden=n!=='host';$('t-bot').className=n==='bot'?'':'ghost';$('t-host').className=n==='host'?'':'ghost';try{localStorage.setItem('rb_tab',n)}catch(e){}if(n==='host')hostInit();else stopPoll()}
+function tab(n){$('tab-bot').hidden=n!=='bot';$('tab-host').hidden=n!=='host';$('t-bot').className=n==='bot'?'':'ghost';$('t-host').className=n==='host'?'':'ghost';try{localStorage.setItem('rb_tab',n)}catch(e){}if(n==='host')renderDomains()}
 $('t-bot').onclick=()=>tab('bot');$('t-host').onclick=()=>tab('host');
-/* ---------- hosting ---------- */
-const HW='mcserver.yml';
 const hsay=t=>{$('hlog').textContent=t};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let servers=[],cur=null,poll=null,hinit=false;
-function loadS(){try{servers=JSON.parse(localStorage.getItem('mchost')||'[]')}catch(e){servers=[]}}
-function saveS(){try{localStorage.setItem('mchost',JSON.stringify(servers))}catch(e){}}
-function ramOpts(sel){sel.innerHTML='';for(let i=1;i<=12;i++){const o=document.createElement('option');o.value=i;o.textContent=i+' GB'+(i===12?' (max)':'');sel.appendChild(o)}}
-function hostInit(){
-  if(!hinit){hinit=true;loadS();ramOpts($('hram'));ramOpts($('sram'));$('hram').value='4';
-    fetch('https://api.modrinth.com/v2/tag/game_version').then(r=>r.json()).then(v=>{const l=v.filter(x=>x.version_type==='release').map(x=>x.version);$('vers').innerHTML=['latest',...l].map(x=>'<option value="'+x+'">').join('')}).catch(()=>{})}
-  showList()
+/* ---------- domains ---------- */
+const DW='domain.yml';
+let doms=[];try{doms=JSON.parse(localStorage.getItem('rbdomains')||'[]')}catch(e){}
+const saveD=()=>{try{localStorage.setItem('rbdomains',JSON.stringify(doms))}catch(e){}};
+let dIssue='';try{dIssue=localStorage.getItem('rbdissue')||''}catch(e){}
+async function dIssueNo(){
+  if(dIssue)return dIssue;
+  const i=await gh('/issues',{method:'POST',body:JSON.stringify({title:'domain results',body:'Results of domain changes made from the Robinsbot app. Please do not close this issue.'})});
+  dIssue=String(i.number);try{localStorage.setItem('rbdissue',dIssue)}catch(e){}return dIssue;
 }
-function show(which){['hlist','hform','hdetail','hfiles','haddon','hset'].forEach(id=>$(id).hidden=!which.includes(id))}
-async function activeRuns(){const d=await gh('/actions/workflows/'+HW+'/runs?per_page=30');return active(d.workflow_runs)}
-async function showList(){
-  cur=null;stopPoll();show(['hlist']);const box=$('servers');
-  if(!servers.length){box.innerHTML='<small>No servers yet.</small>';return}
-  let act=null;try{act=await activeRuns()}catch(e){}
+async function dnsJob(action,domain,target,port){
+  const issue=await dIssueNo();
+  const before=new Date(Date.now()-5000).toISOString();
+  await gh('/actions/workflows/'+DW+'/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{action,domain,target:target||'',port:String(port||'25565'),issue}})});
+  hsay('Working... (about 30-60 seconds)');
+  for(let i=0;i<40;i++){
+    await new Promise(r=>setTimeout(r,3500));
+    const cs=await gh('/issues/'+issue+'/comments?per_page=10&since='+before);
+    const m=cs.map(c=>c.body).reverse().find(b=>b.includes('<!--domainres:')&&(b.includes(domain)));
+    if(m)return m.replace(/<!--.*?-->/g,'').trim();
+    if(i>=8&&i%4===0){const d=await gh('/actions/workflows/'+DW+'/runs?per_page=5');const r=d.workflow_runs.find(x=>(x.display_title||'')==='domain '+action+' '+domain);if(r&&r.status==='completed'&&r.conclusion!=='success')return 'FAILED: the job did not finish ('+r.conclusion+'). Open: '+r.html_url}
+  }
+  throw new Error('no answer yet - check the Actions tab on GitHub');
+}
+async function renderDomains(){
+  const box=$('dlist');if(!doms.length){box.innerHTML='<small>No domains yet.</small>';return}
   box.innerHTML='';
-  servers.forEach(s=>{const on=act&&act.some(r=>(r.display_title||'')==='mc '+s.name);
-    const b=document.createElement('button');b.className='ghost';b.style.textAlign='left';
-    b.innerHTML='<b>'+esc(s.name)+'</b> &middot; '+esc(s.software)+' '+esc(s.version)+' &middot; '+s.ram+' GB<br><small>'+(act===null?'status unknown':on?'running':'stopped')+'</small>';
-    b.onclick=()=>openServer(s.name);box.appendChild(b)});
+  doms.forEach(d=>{const w=document.createElement('div');w.style.cssText='border-top:1px solid var(--line);margin-top:10px;padding-top:8px';
+    w.innerHTML='<b>'+esc(d.domain)+'</b><br><small>server: '+esc(d.target)+(d.port&&d.port!=='25565'?':'+esc(d.port):'')+'</small>';
+    const r=document.createElement('div');r.className='btns';
+    const ch=document.createElement('button');ch.className='';ch.textContent='Change IP';ch.style.cssText='margin-top:8px;padding:8px';ch.onclick=()=>{$('ddomain').value=d.domain;$('dtarget').value=d.target;$('dport').value=d.port||'25565';$('dtarget').focus();hsay('Edit the IP above and press Create / change IP.')};
+    const del=document.createElement('button');del.className='ghost';del.textContent='Delete';del.style.cssText='margin-top:8px;padding:8px';
+    del.onclick=async()=>{if(!confirm('Delete '+d.domain+'? Its DNS records are removed.'))return;try{const m=await dnsJob('delete',d.domain,'','');hsay(m);if(m.startsWith('OK')){doms=doms.filter(x=>x.domain!==d.domain);saveD();renderDomains()}}catch(e){hsay('Failed: '+e.message)}};
+    r.appendChild(ch);r.appendChild(del);w.appendChild(r);box.appendChild(w)});
 }
-$('hnew').onclick=()=>{show(['hform'])};
-$('hcancel').onclick=showList;
-$('hcreate').onclick=()=>{
-  const name=$('hname').value.trim();
-  if(!/^[A-Za-z0-9_-]{1,40}$/.test(name)){hsay('Name: letters, numbers, - and _ only (max 40).');return}
-  if(servers.some(s=>s.name===name)){hsay('A server with this name exists.');return}
-  servers.push({name,software:$('hsoft').value,version:$('hver').value.trim()||'latest',ram:+$('hram').value,gamemode:$('hmode').value,difficulty:$('hdiff').value,
-    maxplayers:$('hmax').value.trim()||'20',online:$('honline').value,op:$('hop').value.trim(),domain:$('hdomain').value.trim().toLowerCase(),props:'',addons:[],issue:'',statusId:0});
-  saveS();hsay('Created. Open it and press Start.');showList();
-};
-function srv(){return servers.find(s=>s.name===cur)}
-function openServer(n){
-  cur=n;const s=srv();show(['hdetail','hfiles','haddon','hset']);$('htitle').textContent=s.name;
-  $('sram').value=s.ram;$('smax').value=s.maxplayers;$('ssoft').value=s.software;$('sver').value=s.version;$('smode').value=s.gamemode;$('sdiff').value=s.difficulty;
-  $('sonline').value=s.online;$('sop').value=s.op;$('sdomain').value=s.domain||'';$('sprops').value=s.props;
-  fdir='';$('flist').innerHTML='';$('fedit').hidden=true;$('fpath').textContent='/';$('hcons').textContent='';$('hstat').textContent='Checking...';$('ares').innerHTML='';renderAddons();refresh();stopPoll();poll=setInterval(refresh,4000);
-}
-function stopPoll(){if(poll){clearInterval(poll);poll=null}}
-$('hback').onclick=showList;
-async function ensureIssue(s){
-  if(s.issue)return s.issue;
-  const i=await gh('/issues',{method:'POST',body:JSON.stringify({title:'mc: '+s.name,body:'Control channel for Minecraft server "'+s.name+'". Please do not close or edit this issue.'})});
-  s.issue=String(i.number);saveS();return s.issue;
-}
-async function statusOf(s){
-  if(!s.issue)return null;
-  const parse=b=>{const m=/<!--mcstatus:([^|]+)\|(\{.*?\})-->/s.exec(b);if(!m||m[1]!==s.name)return null;let j;try{j=JSON.parse(m[2])}catch(e){return null}const t=/```\n([\s\S]*?)\n```/.exec(b);return {j,log:t?t[1]:''}};
-  if(s.statusId){try{const c=await gh('/issues/comments/'+s.statusId);const p=parse(c.body);if(p)return p}catch(e){}}
-  for(let pg=1;pg<=5;pg++){const cs=await gh('/issues/'+s.issue+'/comments?per_page=100&page='+pg);if(!cs.length)break;
-    for(const c of cs){const p=parse(c.body);if(p){s.statusId=c.id;saveS();return p}}}
-  return null;
-}
-async function refresh(){
-  const s=srv();if(!s)return;
-  try{
-    const [act,st]=await Promise.all([activeRuns(),statusOf(s)]);
-    const on=act.some(r=>(r.display_title||'')==='mc '+s.name);
-    const age=st?Math.round(Date.now()/1000-st.j.updated):0;
-    let t;
-    if(!on)t='<b>Stopped</b>'+(st?' <small>(last: '+esc(st.j.state)+')</small>':'');
-    else if(!st||age>240)t='<b>Starting...</b> <small>waiting for the runner (about 1-2 minutes)</small>';
-    else t='<b>'+esc(st.j.state[0].toUpperCase()+st.j.state.slice(1))+'</b> &middot; '+esc(st.j.software)+' '+esc(st.j.version);
-    if(on&&st&&st.j.addr)t+='<br>Address: <code id="haddr">'+esc(st.j.addr)+'</code> <button class="ghost" id="hcopy" style="width:auto;padding:4px 10px;margin:0">Copy</button>';
-    if(on&&s.domain)t+='<br>Domain: <code>'+esc(s.domain)+'</code> <small>(join with just this name, no port)</small>';
-    if(!(on&&st&&st.j.addr)&&on&&st&&st.j.state==='online')t+='<br><small>Waiting for the tunnel address...</small>';
-    if(on&&st&&st.j.players&&st.j.players.length)t+='<br><small>Players: '+esc(st.j.players.join(', '))+'</small>';
-    $('hstat').innerHTML=t;
-    const c=$('hcopy');if(c)c.onclick=()=>{const a=$('haddr').textContent;try{navigator.clipboard.writeText(a)}catch(e){}hsay('Copied '+a)};
-    if(st){lastLog=st.log;drawCons()}
-  }catch(e){$('hstat').textContent='Failed: '+e.message}
-}
-function addonStr(s){return s.addons.map(a=>a.url?'url:'+a.type+':'+a.url:a.type+':'+a.slug).join(',')}
-$('hstart').onclick=async()=>{
-  const s=srv();if(!s)return;
-  try{
-    hsay('Starting...');const issue=await ensureIssue(s);
-    const act=await activeRuns();if(act.some(r=>(r.display_title||'')==='mc '+s.name)){hsay('Already running. (Starting again would restart it.)');return}
-    await gh('/actions/workflows/'+HW+'/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{name:s.name,software:s.software,version:s.version,ram:String(s.ram),gamemode:s.gamemode,difficulty:s.difficulty,maxplayers:String(s.maxplayers),online:String(s.online),op:s.op,domain:s.domain||'',addons:addonStr(s),props:s.props,issue,keepalive:'true'}})});
-    hsay('Started. It takes 1-2 minutes: runner, jar download, world load. The address shows above when ready.');setTimeout(refresh,5000);
-  }catch(e){hsay('Failed: '+e.message)}
-};
-async function post(s,body){const issue=await ensureIssue(s);await gh('/issues/'+issue+'/comments',{method:'POST',body:JSON.stringify({body})})}
-$('hstop').onclick=async()=>{const s=srv();try{await post(s,'/__stop');hsay('Stop sent. It saves the world and shuts down within ~30 seconds.')}catch(e){hsay('Failed: '+e.message)}};
-$('hkill').onclick=async()=>{const s=srv();if(!confirm('Force stop? The last minutes of progress may be lost.'))return;
-  try{const act=(await activeRuns()).filter(r=>(r.display_title||'')==='mc '+s.name);if(!act.length){hsay('Not running.');return}for(const r of act)await gh('/actions/runs/'+r.id+'/cancel',{method:'POST'});hsay('Force stop sent.')}catch(e){hsay('Failed: '+e.message)}};
-$('hsend').onclick=async()=>{const s=srv();const c=$('hcmd').value.trim().replace(/^\//,'');if(!c)return;
-  try{await post(s,'/'+c);hist.push(c);hi=hist.length;$('hcmd').value='';hsay('Sent: '+c+' (appears in the console in a few seconds)')}catch(e){hsay('Failed: '+e.message)}};
-$('hcmd').addEventListener('keydown',e=>{if(e.key==='Enter')$('hsend').click()});
-/* addons */
-function renderAddons(){
-  const s=srv();const box=$('ainst');if(!s.addons.length){box.innerHTML='<small>Nothing yet.</small>';return}
-  box.innerHTML='';
-  s.addons.forEach((a,i)=>{const d=document.createElement('div');d.style.cssText='display:flex;gap:8px;align-items:center;margin-top:8px';
-    d.innerHTML='<div style="flex:1;font-size:.9rem"><b>'+esc(a.title||a.slug||a.url)+'</b><br><small>'+a.type+'</small></div>';
-    const b=document.createElement('button');b.className='ghost';b.textContent='Remove';b.style.cssText='width:auto;margin:0;padding:6px 12px';
-    b.onclick=()=>{s.addons.splice(i,1);saveS();renderAddons();hsay('Removed from the list. The file stays in the world until you delete it from the console/files.')};d.appendChild(b);box.appendChild(d)});
-}
-async function liveInstall(s,a){
-  try{const act=await activeRuns();if(act.some(r=>(r.display_title||'')==='mc '+s.name))await post(s,a.url?'/installurl '+a.type+' '+a.url:'/install '+a.type+' '+a.slug)}catch(e){hsay('Added to the list, but live install failed: '+e.message)}
-}
-async function addAddon(a){const s=srv();if(s.addons.some(x=>x.type===a.type&&(x.slug||x.url)===(a.slug||a.url))){hsay('Already added.');return}
-  s.addons.push(a);saveS();renderAddons();await liveInstall(s,a);hsay('Added '+(a.title||a.slug||a.url)+'. If the server is running it downloads now; otherwise on the next start.')}
-$('asearch').onclick=async()=>{
-  const s=srv(),type=$('atype').value,q=$('aq').value.trim();if(!q){hsay('Type something to search.');return}
-  try{
-    hsay('Searching...');
-    const f=[['project_type:'+type]];if(type==='mod')f.push(['categories:fabric']);if(type==='plugin')f.push(['categories:paper','categories:spigot','categories:bukkit','categories:purpur','categories:folia']);
-    if(/^\d/.test(s.version))f.push(['versions:'+s.version]);
-    const r=await (await fetch('https://api.modrinth.com/v2/search?limit=12&query='+encodeURIComponent(q)+'&facets='+encodeURIComponent(JSON.stringify(f)))).json();
-    const box=$('ares');box.innerHTML='';
-    if(!r.hits||!r.hits.length){box.innerHTML='<small>Nothing found for this version.</small>';hsay('');return}
-    r.hits.forEach(h=>{const d=document.createElement('div');d.style.cssText='display:flex;gap:8px;align-items:center;margin-top:10px';
-      d.innerHTML='<div style="flex:1;font-size:.9rem"><b>'+esc(h.title)+'</b><br><small>'+esc((h.description||'').slice(0,90))+'</small></div>';
-      const b=document.createElement('button');b.textContent='Add';b.style.cssText='width:auto;margin:0;padding:6px 14px';
-      b.onclick=()=>addAddon({type,slug:h.slug,title:h.title});d.appendChild(b);box.appendChild(d)});
-    hsay('');
-  }catch(e){hsay('Search failed: '+e.message)}
-};
-$('aq').addEventListener('keydown',e=>{if(e.key==='Enter')$('asearch').click()});
-$('aurladd').onclick=()=>{const u=$('aurl').value.trim();if(!/^https:\/\/\S+$/.test(u)){hsay('Needs a full https:// link.');return}addAddon({type:$('atype').value,url:u,title:u.split('?')[0].split('/').pop()});$('aurl').value=''};
-/* settings */
-$('ssave').onclick=()=>{const s=srv();
-  Object.assign(s,{ram:+$('sram').value,maxplayers:$('smax').value.trim()||'20',software:$('ssoft').value,version:$('sver').value.trim()||'latest',gamemode:$('smode').value,difficulty:$('sdiff').value,online:$('sonline').value,op:$('sop').value.trim(),domain:$('sdomain').value.trim().toLowerCase(),props:$('sprops').value.trim()});
-  saveS();hsay('Saved. It applies on the next start.')};
-$('sdel').onclick=async()=>{const s=srv();if(!confirm('Delete "'+s.name+'" and its saved world? This cannot be undone.'))return;
-  try{
-    const act=(await activeRuns()).filter(r=>(r.display_title||'')==='mc '+s.name);for(const r of act)await gh('/actions/runs/'+r.id+'/cancel',{method:'POST'});
-    const a=await gh('/actions/artifacts?name=data-'+encodeURIComponent(s.name)+'&per_page=30');for(const x of a.artifacts)await gh('/actions/artifacts/'+x.id,{method:'DELETE'});
-    servers=servers.filter(x=>x!==s);saveS();hsay('Deleted.');showList();
-  }catch(e){hsay('Failed: '+e.message)}};
-/* console */
-let lastLog='';
-function drawCons(){
-  const f=$('hfilter').value.trim().toLowerCase();const el=$('hcons');
-  const lines=lastLog.split('\n').filter(l=>!f||l.toLowerCase().includes(f));
-  el.innerHTML=lines.map(l=>{let c='';
-    if(/ERROR|FATAL|Exception|SEVERE/.test(l))c='#ff7b72';else if(/WARN/.test(l))c='#e3b341';else if(/^\[host\]|^\[tunnel\]/.test(l))c='#56d4dd';
-    else if(/^> /.test(l))c='#fff;font-weight:bold';else if(/joined the game|Done \(/.test(l))c='#7ee787';else if(/left the game/.test(l))c='#a5a5a5';
-    return c?'<span style="color:'+c+'">'+esc(l)+'</span>':esc(l)}).join('\n');
-  if($('hauto').checked)el.scrollTop=el.scrollHeight;
-}
-$('hfilter').addEventListener('input',drawCons);
-$('hcopylog').onclick=e=>{e.preventDefault();try{navigator.clipboard.writeText(lastLog);hsay('Log copied.')}catch(x){hsay('Copy not available.')}};
-const CHIPS=[['list','list'],['save','save-all'],['day','time set day'],['clear weather','weather clear'],['whitelist on','whitelist on'],['reload','reload'],['tps','tps']];
-CHIPS.forEach(([l,c])=>{const b=document.createElement('button');b.className='ghost';b.textContent=l;b.style.cssText='width:auto;margin:0;padding:4px 10px;font-size:.8rem';b.onclick=()=>{$('hcmd').value=c;$('hsend').click()};$('hchips').appendChild(b)});
-let hist=[],hi=0;
-$('hcmd').addEventListener('keydown',e=>{if(e.key==='ArrowUp'&&hist.length){hi=Math.max(0,hi-1);$('hcmd').value=hist[hi];e.preventDefault()}else if(e.key==='ArrowDown'&&hist.length){hi=Math.min(hist.length,hi+1);$('hcmd').value=hist[hi]||'';e.preventDefault()}});
-$('hrestart').onclick=async()=>{const s=srv();if(!confirm('Restart the server now?'))return;try{await post(s,'/__restart');hsay('Restart sent. It saves, stops and starts again in about a minute.')}catch(e){hsay('Failed: '+e.message)}};
-/* upload from phone */
-let upType='plugin';
-$('aup').onclick=()=>{if(!window.Native){hsay('Upload works inside the Robinsbot app only.');return}upType=$('atype').value;Native.pick()};
-window.onPicked=async(name,size)=>{
-  size=+size;
-  if(size>2147483647){hsay('Too big: GitHub allows 2 GB per file.');return}
-  const safeName=name.replace(/[^A-Za-z0-9._-]/g,'.');
-  try{
-    hsay('Preparing upload of '+name+'...');
-    let rel;try{rel=await gh('/releases/tags/mcuploads')}catch(e){rel=await gh('/releases',{method:'POST',body:JSON.stringify({tag_name:'mcuploads',name:'Server uploads',body:'Files uploaded from the Robinsbot app.',prerelease:true})})}
-    const old=(rel.assets||[]).find(a=>a.name===safeName);if(old)await gh('/releases/assets/'+old.id,{method:'DELETE'});
-    Native.upload($('token').value.trim(),$('repo').value.trim(),String(rel.id),safeName);
-    hsay('Uploading 0%...');
-  }catch(e){hsay('Failed: '+e.message)}
-};
-window.onUpProgress=p=>{hsay('Uploading '+p+'%...')};
-window.onUpDone=async(body,err)=>{
-  if(err){hsay('Upload failed: '+err.slice(0,300));return}
-  try{const a=JSON.parse(body);await addAddon({type:upType,url:a.browser_download_url,title:a.name});}catch(e){hsay('Uploaded, but could not add it: '+e.message)}
+$('dset').onclick=async()=>{
+  const domain=$('ddomain').value.trim().toLowerCase(),target=$('dtarget').value.trim(),port=$('dport').value.trim()||'25565';
+  if(!domain||!target){hsay('Type the domain and the server IP.');return}
+  try{const m=await dnsJob('set',domain,target,port);hsay(m);
+    if(m.startsWith('OK')){const i=doms.findIndex(x=>x.domain===domain);const e={domain,target,port};if(i>=0)doms[i]=e;else doms.push(e);saveD();renderDomains()}}catch(e){hsay('Failed: '+e.message)}
 };
 /* cloudflare token */
 $('cfsave').onclick=async()=>{const v=$('cftoken').value.trim();if(!v){hsay('Paste the token first.');return}
-  try{hsay('Saving...');const k=await gh('/actions/secrets/public-key');await gh('/actions/secrets/CF_TOKEN',{method:'PUT',body:JSON.stringify({encrypted_value:Seal.seal(k.key,v),key_id:k.key_id})});$('cftoken').value='';hsay('Token saved. Restart the server to use the domain.')}catch(e){hsay('Failed: '+e.message)}};
+  try{hsay('Saving...');const k=await gh('/actions/secrets/public-key');await gh('/actions/secrets/CF_TOKEN',{method:'PUT',body:JSON.stringify({encrypted_value:Seal.seal(k.key,v),key_id:k.key_id})});$('cftoken').value='';hsay('Token saved. Now create your domain.')}catch(e){hsay('Failed: '+e.message)}};
 /* bot manager */
 let bots=[];try{bots=JSON.parse(localStorage.getItem('rbbots')||'[]')}catch(e){}
 const saveBots=()=>{try{localStorage.setItem('rbbots',JSON.stringify(bots))}catch(e){}};
@@ -455,39 +243,6 @@ async function renderBots(){
     d.appendChild(r);box.appendChild(d)});
 }
 $('brefresh').onclick=renderBots;
-/* files */
-let fdir='',fcur='';
-async function fileReq(s,cmd,body){
-  const issue=await ensureIssue(s);
-  const c=await gh('/issues/'+issue+'/comments',{method:'POST',body:JSON.stringify({body:'/'+cmd+(body?'\n'+body:'')})});
-  for(let i=0;i<20;i++){
-    await new Promise(r=>setTimeout(r,2500));
-    let rc=null;
-    if(s.fileId){try{rc=await gh('/issues/comments/'+s.fileId)}catch(e){}}
-    if(!rc){for(let pg=1;pg<=5&&!rc;pg++){const cs=await gh('/issues/'+issue+'/comments?per_page=100&page='+pg);if(!cs.length)break;rc=cs.find(x=>x.body.startsWith('<!--mcfile:'+s.name+'|'))||null}if(rc){s.fileId=rc.id;saveS()}}
-    if(!rc)continue;
-    const m=/<!--mcfile:[^|]+\|(\{.*?\})-->\n```\n([\s\S]*?)\n```/.exec(rc.body);if(!m)continue;
-    const h=JSON.parse(m[1]);if(h.req!==c.id)continue;
-    if(!h.ok)throw new Error(m[2]);return m[2];
-  }
-  throw new Error('no answer - is the server running?');
-}
-const b64d=t=>new TextDecoder().decode(Uint8Array.from(atob(t),c=>c.charCodeAt(0)));
-const b64e=t=>{const b=new TextEncoder().encode(t);let x='';b.forEach(c=>x+=String.fromCharCode(c));return btoa(x)};
-async function fls(dir){
-  const s=srv();try{hsay('Loading...');const r=JSON.parse(await fileReq(s,'ls '+dir));fdir=dir;$('fpath').textContent='/'+dir;$('fedit').hidden=true;
-    const box=$('flist');box.innerHTML='';
-    const add=(label,fn)=>{const b=document.createElement('button');b.className='ghost';b.style.cssText='text-align:left;padding:8px 12px;margin-top:6px';b.textContent=label;b.onclick=fn;box.appendChild(b)};
-    if(dir)add('.. (up)',()=>fls(dir.split('/').slice(0,-1).join('/')));
-    r.forEach(f=>add((f.d?'[dir] ':'')+f.n+(f.d?'':'  ('+f.s+' B)'),()=>f.d?fls((dir?dir+'/':'')+f.n):fopen((dir?dir+'/':'')+f.n)));
-    hsay('')}catch(e){hsay('Failed: '+e.message)}
-}
-async function fopen(path){
-  const s=srv();try{hsay('Opening...');const t=await fileReq(s,'cat '+path);fcur=path;$('fname').textContent=path;$('ftext').value=b64d(t);$('fedit').hidden=false;hsay('')}catch(e){hsay('Failed: '+e.message)}
-}
-$('fload').onclick=()=>fls(fdir);
-$('fsave').onclick=async()=>{const s=srv();try{hsay('Saving...');await fileReq(s,'put '+fcur,b64e($('ftext').value));hsay('Saved '+fcur+'. Restart the server to apply.')}catch(e){hsay('Failed: '+e.message)}};
-$('fdel').onclick=async()=>{const s=srv();if(!confirm('Delete '+fcur+'?'))return;try{await fileReq(s,'rm '+fcur);hsay('Deleted.');fls(fdir)}catch(e){hsay('Failed: '+e.message)}};
 if($('token').value.trim())renderBots();
 try{const t=localStorage.getItem('rb_tab');if(t==='host')tab('host')}catch(e){}
 </script>

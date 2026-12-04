@@ -1,0 +1,33 @@
+name: domain
+run-name: domain ${{ inputs.action }} ${{ inputs.domain }}
+on:
+  workflow_dispatch:
+    inputs:
+      action: { description: 'set or delete', default: 'set' }
+      domain: { description: 'Domain, e.g. play.example.gg', required: true }
+      target: { description: 'Server IP or hostname', default: '' }
+      port:   { description: 'Server port', default: '25565' }
+      issue:  { description: 'Result issue number', default: '' }
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: domain-${{ inputs.domain }}
+jobs:
+  dns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update DNS
+        env:
+          ACTION: ${{ inputs.action }}
+          DOMAIN: ${{ inputs.domain }}
+          TARGET: ${{ inputs.target }}
+          PORT: ${{ inputs.port }}
+          ISSUE: ${{ inputs.issue }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+        run: python3 mchost/domain.py
