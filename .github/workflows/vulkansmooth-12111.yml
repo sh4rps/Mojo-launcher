@@ -1,0 +1,35 @@
+name: Vulkan Smooth 1.21.11 build
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish a GitHub release'
+        default: 'true'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "9.2.0" }
+      - name: Build
+        working-directory: vulkansmooth-12111
+        run: |
+          mkdir -p libs
+          curl -sL -o libs/VulkanMod-fork.jar "https://github.com/sh4rps/Mojo-launcher/releases/download/vulkanmod-compat-1.21.11/VulkanMod-0.6.8%2B1.21.11-phone-compat4fb.jar"
+          ls -la libs
+          gradle --no-daemon build
+          ls -la build/libs
+      - uses: actions/upload-artifact@v4
+        with: { name: vulkansmooth-jar, path: vulkansmooth-12111/build/libs/*.jar }
+      - name: Release
+        if: ${{ github.event.inputs.release == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete vulkansmooth-1.21.11 --cleanup-tag --yes || true
+          gh release create vulkansmooth-1.21.11 $(ls vulkansmooth-12111/build/libs/vulkansmooth-*.jar | grep -v sources) --title "Vulkan Smooth 1.21.11" --notes "Vulkan Smooth 1.0 for the phone-compat VulkanMod fork: saved pipeline cache (no shader compile stutter after the first run), chunk uploads spread over frames, frame pacing (key [ cycles Off / Smooth / Flat) and a 60-second stutter log line in latest.log. Untested on device."

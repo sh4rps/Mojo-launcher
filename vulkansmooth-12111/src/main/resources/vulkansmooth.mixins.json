@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.robin.vulkansmooth.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["PipelineCacheMixin", "UploadBudgetMixin", "FrameMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

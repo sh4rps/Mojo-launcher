@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "vulkansmooth",
+  "version": "${version}",
+  "name": "Vulkan Smooth",
+  "description": "Fewer micro stutters for VulkanMod: saved pipeline cache, time-sliced chunk uploads, frame pacing and a stutter log.",
+  "authors": ["Robin"],
+  "environment": "client",
+  "entrypoints": { "client": ["dev.robin.vulkansmooth.Smooth"] },
+  "mixins": ["vulkansmooth.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.11", "java": ">=21", "vulkanmod": "*" }
+}
