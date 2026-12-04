@@ -29,3 +29,5 @@ jobs:
           javap -p -cp "$F" net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents 'net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents$BeforeBlockOutline' 'net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents$AfterBlockOutlineExtraction' net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext 2>&1 >> $GITHUB_WORKSPACE/recon-out.txt
       - uses: actions/upload-artifact@v4
         with: { name: recon, path: recon-out.txt }
+      - name: show
+        run: cat recon-out.txt
