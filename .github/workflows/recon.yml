@@ -1,0 +1,32 @@
+name: recon
+on: workflow_dispatch
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "9.2.0" }
+      - name: build
+        working-directory: recon-tmp
+        run: gradle --no-daemon build || true
+      - name: javap
+        working-directory: recon-tmp
+        run: |
+          J=$(find ~/.gradle recon-tmp . -name "*.jar" -path "*1.21.11*" 2>/dev/null | grep -i "yarn" | grep -v sources | head -1)
+          echo "JAR=$J"
+          S() { javap -p -cp "$J" "$@" 2>&1; }
+          for c in net.minecraft.client.gui.hud.InGameHud net.minecraft.client.gui.hud.DebugHud net.minecraft.client.render.Camera net.minecraft.client.render.item.HeldItemRenderer net.minecraft.client.render.entity.ItemEntityRenderer net.minecraft.client.render.entity.state.ItemEntityRenderState net.minecraft.client.render.VertexRendering net.minecraft.client.gui.widget.PlayerSkinWidget net.minecraft.entity.player.SkinTextures net.minecraft.client.network.AbstractClientPlayerEntity net.minecraft.client.gui.screen.Screen net.minecraft.client.gui.Click net.minecraft.client.gui.screen.ingame.InventoryScreen net.minecraft.client.gui.screen.TitleScreen net.minecraft.client.render.InGameOverlayRenderer net.minecraft.client.gui.hud.ScoreboardHud; do echo "##### $c"; S $c | head -150; done
+          echo "##### GameRenderer"; S net.minecraft.client.render.GameRenderer | grep -i "fov\|tilt\|bob"
+          echo "##### WorldRenderer"; S net.minecraft.client.render.WorldRenderer | grep -i "outline\|drawBlock"
+          echo "##### ClientWorld"; S net.minecraft.client.world.ClientWorld | grep -i "color"
+          echo "##### MinecraftClient"; S net.minecraft.client.MinecraftClient | grep -i "itemUse\|cooldown\|rightClick"
+          echo "##### DrawContext"; S net.minecraft.client.gui.DrawContext | grep -i "fill\|drawText\|Entity\|Skin\|drawStroked\|drawBorder\|drawItem\|drawStack\|drawTexture\|drawGuiTexture\|scissor\|Matrices"
+          echo "##### EntityRenderer states"; S net.minecraft.client.render.entity.PlayerEntityRenderer | head -40
+          echo "##### listing"; unzip -l "$J" | grep -i "PlayerSkinWidget\|SkinTextures\|InventoryScreen\|state/PlayerEntityRenderState\|ItemEntity\|ItemClusterRenderState\|DebugHud\|ScoreboardHud" | head -30
+          echo "##### fabric events"
+          F=$(find ~/.gradle -name "fabric-rendering-v1*.jar" | grep -v sources | head -1); echo $F; unzip -l "$F" | grep -i "WorldRenderEvents\|hud/" | head -20
+          javap -p -cp "$F" net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents 2>&1 | head -30
