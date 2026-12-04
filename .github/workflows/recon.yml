@@ -18,16 +18,12 @@ jobs:
         run: |
           J=""; for f in $(find ~/.gradle $GITHUB_WORKSPACE -name "*.jar" -size +5M 2>/dev/null); do if unzip -l "$f" 2>/dev/null | grep -q "net/minecraft/client/gui/hud/InGameHud.class"; then J="$f"; break; fi; done
           echo "JAR=$J"
-          S() { javap -p -cp "$J" "$@" 2>&1 | grep "(\|class \|^Error"; }
-          for c in net.minecraft.client.render.item.HeldItemRenderer net.minecraft.client.render.entity.ItemEntityRenderer net.minecraft.client.render.entity.state.ItemStackEntityRenderState net.minecraft.client.render.VertexRendering net.minecraft.client.gui.widget.PlayerSkinWidget net.minecraft.entity.player.SkinTextures net.minecraft.client.network.AbstractClientPlayerEntity net.minecraft.client.gui.screen.Screen net.minecraft.client.gui.Click net.minecraft.client.gui.screen.ingame.InventoryScreen net.minecraft.client.gui.screen.TitleScreen net.minecraft.client.gui.hud.InGameOverlayRenderer net.minecraft.client.gui.hud.ChatHud net.minecraft.client.render.GameRenderer net.minecraft.client.world.ClientWorld net.minecraft.client.MinecraftClient net.minecraft.client.gui.DrawContext net.minecraft.client.Mouse net.minecraft.client.network.PlayerListEntry net.minecraft.client.render.entity.state.PlayerEntityRenderState net.minecraft.client.gui.widget.ClickableWidget; do echo "##### $c"; S $c; done > $GITHUB_WORKSPACE/recon-out.txt
-          echo "##### WorldRenderer" >> $GITHUB_WORKSPACE/recon-out.txt; S net.minecraft.client.render.WorldRenderer >> $GITHUB_WORKSPACE/recon-out.txt
-          echo "##### classes" >> $GITHUB_WORKSPACE/recon-out.txt; unzip -l "$J" | grep -i "InGameOverlay\|ScreenEffect\|OverlayRenderer\|ItemStackEntityRenderState\|PlayerLikeEntity\|ClientPlayerLikeEntity\|SkinTextures\|AssetInfo\|PlayerSkin\|class.*Mouse\|Click.class\|MouseInput\|KeyInput\|AbstractInput" | awk '{print $4}' >> $GITHUB_WORKSPACE/recon-out.txt
-          echo "##### KeyBinding" >> $GITHUB_WORKSPACE/recon-out.txt; S net.minecraft.client.option.KeyBinding >> $GITHUB_WORKSPACE/recon-out.txt
-          echo "##### Entity" >> $GITHUB_WORKSPACE/recon-out.txt; S net.minecraft.entity.Entity | grep -i "changeLook\|setYaw\|getYaw" >> $GITHUB_WORKSPACE/recon-out.txt
-          echo "##### ScreenEvents" >> $GITHUB_WORKSPACE/recon-out.txt
-          F=$(find ~/.gradle -name "fabric-rendering-v1*.jar" | grep -v sources | head -1)
-          javap -p -cp "$F" net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents 'net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents$BeforeBlockOutline' 'net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents$AfterBlockOutlineExtraction' net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext 2>&1 >> $GITHUB_WORKSPACE/recon-out.txt
-      - uses: actions/upload-artifact@v4
-        with: { name: recon, path: recon-out.txt }
+          S() { javap -p -cp "$J" "$@" 2>&1 | grep "(\|class \|^Error\|static final"; }
+          { for c in net.minecraft.world.attribute.EnvironmentAttributes net.minecraft.world.attribute.EnvironmentAttributeInterpolator net.minecraft.world.attribute.EnvironmentAttributeAccess net.minecraft.world.attribute.EnvironmentAttributeMap net.minecraft.client.render.SkyRendering net.minecraft.world.attribute.EnvironmentAttribute; do echo "##### $c"; S $c | cut -c1-240; done
+          echo "##### classes"; unzip -l "$J" | awk '{print $4}' | grep -i "FogRenderer\|BackgroundRenderer\|fog/\|CloudRenderer\|SkyRendering\|DimensionEffects\|attribute/" | head -60
+          echo "##### ClientWorld"; S net.minecraft.client.world.ClientWorld | grep -i "attribute\|sky\|cloud\|fog"
+          echo "##### WorldRenderer"; S net.minecraft.client.render.WorldRenderer | grep -i "sky\|cloud\|fog\|render(\|renderMain"
+          echo "##### Window"; S net.minecraft.client.input.KeyInput | head; S net.minecraft.client.input.MouseInput | head
+          echo "##### GameRenderer"; S net.minecraft.client.render.GameRenderer | grep -i "fov\|bob\|hurt"; } > $GITHUB_WORKSPACE/recon-out.txt
       - name: show
         run: cat recon-out.txt
