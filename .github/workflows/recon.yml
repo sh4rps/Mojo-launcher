@@ -16,7 +16,7 @@ jobs:
       - name: javap
         working-directory: recon-tmp
         run: |
-          J=$(find ~/.gradle recon-tmp . -name "*.jar" -path "*1.21.11*" 2>/dev/null | grep -i "yarn" | grep -v sources | head -1)
+          J=""; for f in $(find ~/.gradle $GITHUB_WORKSPACE -name "*.jar" -size +5M 2>/dev/null); do if unzip -l "$f" 2>/dev/null | grep -q "net/minecraft/client/gui/hud/InGameHud.class"; then J="$f"; break; fi; done
           echo "JAR=$J"
           S() { javap -p -cp "$J" "$@" 2>&1; }
           for c in net.minecraft.client.gui.hud.InGameHud net.minecraft.client.gui.hud.DebugHud net.minecraft.client.render.Camera net.minecraft.client.render.item.HeldItemRenderer net.minecraft.client.render.entity.ItemEntityRenderer net.minecraft.client.render.entity.state.ItemEntityRenderState net.minecraft.client.render.VertexRendering net.minecraft.client.gui.widget.PlayerSkinWidget net.minecraft.entity.player.SkinTextures net.minecraft.client.network.AbstractClientPlayerEntity net.minecraft.client.gui.screen.Screen net.minecraft.client.gui.Click net.minecraft.client.gui.screen.ingame.InventoryScreen net.minecraft.client.gui.screen.TitleScreen net.minecraft.client.render.InGameOverlayRenderer net.minecraft.client.gui.hud.ScoreboardHud; do echo "##### $c"; S $c | head -150; done
