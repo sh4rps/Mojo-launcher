@@ -27,7 +27,7 @@ small{color:var(--mute)}
 <body>
 <main>
 <h1>Robinsbot</h1>
-<p class="sub">Minecraft bots and server hosting on GitHub Actions.</p>
+<p class="sub">Starts Minecraft bots on GitHub Actions. They join any server you type in.</p>
 
 <div class="card">
   <label for="repo">GitHub repo (owner/name)</label>
@@ -38,7 +38,6 @@ small{color:var(--mute)}
   <small>Easiest: a classic token with scopes repo + workflow. Fine-grained: Actions, Secrets and Issues read and write, Metadata read. Saved only on this phone.</small>
 </div>
 
-<div class="btns" style="margin-bottom:12px"><button id="t-bot" style="margin-top:0">Bot</button><button id="t-host" class="ghost" style="margin-top:0">Create Domain</button></div>
 <div id="tab-bot">
 <div class="card">
   <div class="row">
@@ -80,35 +79,6 @@ small{color:var(--mute)}
   <input id="pw" type="password" autocomplete="off" placeholder="bot password">
   <button id="savepw">Save password</button>
 </div>
-</div>
-<div id="tab-host" hidden>
-  <div class="card">
-    <b>Create domain</b>
-    <small><br>Point your own domain at any Minecraft server (it can be hosted anywhere). Players type only the domain, no port. Java edition.</small>
-    <label for="ddomain">Domain or subdomain</label>
-    <input id="ddomain" placeholder="play.yourdomain.gg" autocapitalize="off" autocomplete="off">
-    <div class="row">
-      <div style="flex:2"><label for="dtarget">Server IP (or host)</label><input id="dtarget" placeholder="123.45.67.89" autocapitalize="off" autocomplete="off"></div>
-      <div><label for="dport">Port</label><input id="dport" value="25565" inputmode="numeric"></div>
-    </div>
-    <button id="dset">Create / change IP</button>
-    <small>Same domain again with a new IP or port = the IP is changed.</small>
-  </div>
-
-  <div class="card">
-    <b>Your domains</b>
-    <div id="dlist"><small>No domains yet.</small></div>
-  </div>
-
-  <div class="card">
-    <b>Cloudflare token (one time)</b>
-    <small><br>1) Buy a domain (.com, .net, .fun, .gg ...) anywhere. 2) Add it to Cloudflare (free) and set the registrar's nameservers to the ones Cloudflare shows. 3) Cloudflare > My Profile > API Tokens > Create Token > "Edit zone DNS" template (it includes Zone read). 4) Paste the token here and save.</small>
-    <label for="cftoken">Cloudflare API token</label>
-    <input id="cftoken" type="password" autocomplete="off" placeholder="paste token">
-    <button id="cfsave">Save token</button>
-  </div>
-
-  <div class="card"><div id="hlog">Ready.</div></div>
 </div>
 </main>
 <script src="seal.js"></script>
@@ -169,55 +139,7 @@ async function stopRuns(filter){
 }
 $('stop').onclick=async()=>{try{const n=($('name').value.trim()||'robinsbot');await stopRuns(x=>(x.display_title||'').startsWith('bot '+n+' @ '))}catch(e){say('Failed: '+e.message)}};
 $('stopall').onclick=async()=>{try{await stopRuns(()=>true)}catch(e){say('Failed: '+e.message)}};
-/* ---------- tabs ---------- */
-function tab(n){$('tab-bot').hidden=n!=='bot';$('tab-host').hidden=n!=='host';$('t-bot').className=n==='bot'?'':'ghost';$('t-host').className=n==='host'?'':'ghost';try{localStorage.setItem('rb_tab',n)}catch(e){}if(n==='host')renderDomains()}
-$('t-bot').onclick=()=>tab('bot');$('t-host').onclick=()=>tab('host');
-const hsay=t=>{$('hlog').textContent=t};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-/* ---------- domains ---------- */
-const DW='domain.yml';
-let doms=[];try{doms=JSON.parse(localStorage.getItem('rbdomains')||'[]')}catch(e){}
-const saveD=()=>{try{localStorage.setItem('rbdomains',JSON.stringify(doms))}catch(e){}};
-let dIssue='';try{dIssue=localStorage.getItem('rbdissue')||''}catch(e){}
-async function dIssueNo(){
-  if(dIssue)return dIssue;
-  const i=await gh('/issues',{method:'POST',body:JSON.stringify({title:'domain results',body:'Results of domain changes made from the Robinsbot app. Please do not close this issue.'})});
-  dIssue=String(i.number);try{localStorage.setItem('rbdissue',dIssue)}catch(e){}return dIssue;
-}
-async function dnsJob(action,domain,target,port){
-  const issue=await dIssueNo();
-  const before=new Date(Date.now()-5000).toISOString();
-  await gh('/actions/workflows/'+DW+'/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{action,domain,target:target||'',port:String(port||'25565'),issue}})});
-  hsay('Working... (about 30-60 seconds)');
-  for(let i=0;i<40;i++){
-    await new Promise(r=>setTimeout(r,3500));
-    const cs=await gh('/issues/'+issue+'/comments?per_page=10&since='+before);
-    const m=cs.map(c=>c.body).reverse().find(b=>b.includes('<!--domainres:')&&(b.includes(domain)));
-    if(m)return m.replace(/<!--.*?-->/g,'').trim();
-    if(i>=8&&i%4===0){const d=await gh('/actions/workflows/'+DW+'/runs?per_page=5');const r=d.workflow_runs.find(x=>(x.display_title||'')==='domain '+action+' '+domain);if(r&&r.status==='completed'&&r.conclusion!=='success')return 'FAILED: the job did not finish ('+r.conclusion+'). Open: '+r.html_url}
-  }
-  throw new Error('no answer yet - check the Actions tab on GitHub');
-}
-async function renderDomains(){
-  const box=$('dlist');if(!doms.length){box.innerHTML='<small>No domains yet.</small>';return}
-  box.innerHTML='';
-  doms.forEach(d=>{const w=document.createElement('div');w.style.cssText='border-top:1px solid var(--line);margin-top:10px;padding-top:8px';
-    w.innerHTML='<b>'+esc(d.domain)+'</b><br><small>server: '+esc(d.target)+(d.port&&d.port!=='25565'?':'+esc(d.port):'')+'</small>';
-    const r=document.createElement('div');r.className='btns';
-    const ch=document.createElement('button');ch.className='';ch.textContent='Change IP';ch.style.cssText='margin-top:8px;padding:8px';ch.onclick=()=>{$('ddomain').value=d.domain;$('dtarget').value=d.target;$('dport').value=d.port||'25565';$('dtarget').focus();hsay('Edit the IP above and press Create / change IP.')};
-    const del=document.createElement('button');del.className='ghost';del.textContent='Delete';del.style.cssText='margin-top:8px;padding:8px';
-    del.onclick=async()=>{if(!confirm('Delete '+d.domain+'? Its DNS records are removed.'))return;try{const m=await dnsJob('delete',d.domain,'','');hsay(m);if(m.startsWith('OK')){doms=doms.filter(x=>x.domain!==d.domain);saveD();renderDomains()}}catch(e){hsay('Failed: '+e.message)}};
-    r.appendChild(ch);r.appendChild(del);w.appendChild(r);box.appendChild(w)});
-}
-$('dset').onclick=async()=>{
-  const domain=$('ddomain').value.trim().toLowerCase(),target=$('dtarget').value.trim(),port=$('dport').value.trim()||'25565';
-  if(!domain||!target){hsay('Type the domain and the server IP.');return}
-  try{const m=await dnsJob('set',domain,target,port);hsay(m);
-    if(m.startsWith('OK')){const i=doms.findIndex(x=>x.domain===domain);const e={domain,target,port};if(i>=0)doms[i]=e;else doms.push(e);saveD();renderDomains()}}catch(e){hsay('Failed: '+e.message)}
-};
-/* cloudflare token */
-$('cfsave').onclick=async()=>{const v=$('cftoken').value.trim();if(!v){hsay('Paste the token first.');return}
-  try{hsay('Saving...');const k=await gh('/actions/secrets/public-key');await gh('/actions/secrets/CF_TOKEN',{method:'PUT',body:JSON.stringify({encrypted_value:Seal.seal(k.key,v),key_id:k.key_id})});$('cftoken').value='';hsay('Token saved. Now create your domain.')}catch(e){hsay('Failed: '+e.message)}};
 /* bot manager */
 let bots=[];try{bots=JSON.parse(localStorage.getItem('rbbots')||'[]')}catch(e){}
 const saveBots=()=>{try{localStorage.setItem('rbbots',JSON.stringify(bots))}catch(e){}};
@@ -244,7 +166,6 @@ async function renderBots(){
 }
 $('brefresh').onclick=renderBots;
 if($('token').value.trim())renderBots();
-try{const t=localStorage.getItem('rb_tab');if(t==='host')tab('host')}catch(e){}
 </script>
 </body>
 </html>
