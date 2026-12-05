@@ -1,1 +1,8 @@
-{ "key.robinui.menu": "Open RobinUI menu", "key.robinui.zoom": "Zoom", "key.robinui.freelook": "Free look", "key.category.robinui.controls": "RobinUI" }
+{
+ "key.robinui.menu": "Open RobinUI menu",
+ "key.robinui.zoom": "Zoom",
+ "key.robinui.freelook": "Free look",
+ "key.category.robinui.controls": "RobinUI",
+ "key.category.robinui.motionblur": "RobinUI Motion Blur",
+ "key.category.robinui.cosmetics": "RobinUI Cosmetics"
+}
