@@ -40,8 +40,17 @@ public class RobinUI implements ClientModInitializer {
             orig.render(ctx, tick);
         });
         HudElementRegistry.replaceElement(VanillaHudElements.SCOREBOARD, orig -> (ctx, tick) -> {
-            if (Mods.on("scoreboard") && Cfg.b("scoreboard.hide", false)) return;
-            orig.render(ctx, tick);
+            if (!Mods.on("scoreboard")) { orig.render(ctx, tick); return; }
+            if (Cfg.b("scoreboard.hide", false)) return;
+            MinecraftClient mc = MinecraftClient.getInstance();
+            float s = Cfg.i("scoreboard.scale", 100) / 100f;
+            int sw = mc.getWindow().getScaledWidth(), sh = mc.getWindow().getScaledHeight();
+            ctx.getMatrices().pushMatrix();
+            ctx.getMatrices().translate(sw + Cfg.i("scoreboard.dx", 0), sh / 2f + Cfg.i("scoreboard.dy", 0));
+            ctx.getMatrices().scale(s, s);
+            ctx.getMatrices().translate(-sw, -sh / 2f);
+            Hud.noBg = Cfg.b("scoreboard.nobg", false);
+            try { orig.render(ctx, tick); } finally { Hud.noBg = false; ctx.getMatrices().popMatrix(); }
         });
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, orig -> (ctx, tick) -> {
             if (Mods.on("crosshair")) { MinecraftClient mc = MinecraftClient.getInstance(); if (!mc.options.hudHidden) Hud.crosshair(ctx, mc); return; }

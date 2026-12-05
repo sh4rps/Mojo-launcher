@@ -23,14 +23,15 @@ public final class Hud {
 
     public static boolean preview;       // true while the HUD editor is open
     public static boolean debugFlag;
+    public static boolean noBg;          // true while the scoreboard draws, to hide its background
     public static long debugAt;          // time the vanilla F3 screen was last suppressed (set by the mixin)
-    public static final String[] DRAWN = {"armor", "potion", "fps", "fastxp", "togglesprint", "minidebug"};
+    public static final String[] DRAWN = {"armor", "potion", "fps", "fastxp", "togglesprint", "minidebug", "keys", "skin3d"};
     public static final Map<String, int[]> RECTS = new HashMap<>();   // last drawn screen rect {x,y,w,h}
 
     private static final Map<String, int[]> DEF = new HashMap<>();
     static {
         DEF.put("armor", new int[]{1, 45}); DEF.put("potion", new int[]{1, 12}); DEF.put("fps", new int[]{1, 1});
-        DEF.put("fastxp", new int[]{99, 60}); DEF.put("togglesprint", new int[]{1, 90}); DEF.put("minidebug", new int[]{1, 1});
+        DEF.put("fastxp", new int[]{99, 60}); DEF.put("togglesprint", new int[]{1, 90}); DEF.put("minidebug", new int[]{1, 1}); DEF.put("keys", new int[]{99, 85}); DEF.put("skin3d", new int[]{99, 45});
     }
 
     public static String nameOf(String id) {
@@ -117,6 +118,8 @@ public final class Hud {
                 for (String s : l) w = Math.max(w, tr.getWidth(s));
                 return new int[]{w + 8, l.size() * 11 + 4};
             }
+            case "keys": return Keys.size();
+            case "skin3d": return new int[]{Cfg.i("skin3d.w", 50), Cfg.i("skin3d.w", 50) * 2};
             default: return null;
         }
     }
@@ -153,6 +156,15 @@ public final class Hud {
                 ctx.fill(0, 0, w + 8, l.size() * 11 + 4, 0x80000000);
                 int y = 3;
                 for (String s : l) { ctx.drawTextWithShadow(tr, s, 4, y, 0xFFFFFFFF); y += 11; }
+                break;
+            }
+            case "keys": Keys.draw(ctx, mc); break;
+            case "skin3d": {
+                int w = Cfg.i("skin3d.w", 50), h = w * 2;
+                if (Cfg.b("skin3d.bg", false)) ctx.fill(0, 0, w, h, 0x50000000);
+                int cx = w / 2 + Cfg.i("skin3d.turn", 0);
+                int cy = Cfg.b("skin3d.look", true) ? h / 3 - Math.round(mc.player.getPitch() * 0.6f) : h / 3;
+                net.minecraft.client.gui.screen.ingame.InventoryScreen.drawEntity(ctx, 0, 0, w, h, w * 2 / 5, 0.0625f, cx + 0f, cy + 0f, mc.player);
                 break;
             }
             default: break;

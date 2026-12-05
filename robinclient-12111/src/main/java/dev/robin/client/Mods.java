@@ -27,6 +27,8 @@ public final class Mods {
         add(new Mod("potion", "Potion HUD", true,
                 Opt.toggle("potion.hideVanilla", "Hide vanilla effect icons", true), Opt.toggle("potion.bg", "Background", true)));
         add(new Mod("scoreboard", "Scoreboard HUD", true,
+                Opt.slider("scoreboard.scale", "Size", 30, 200, 100, "%"), Opt.toggle("scoreboard.nobg", "Hide background", false),
+                Opt.slider("scoreboard.dx", "Move left/right", -300, 100, 0, ""), Opt.slider("scoreboard.dy", "Move up/down", -200, 200, 0, ""),
                 Opt.toggle("scoreboard.hide", "Hide scoreboard", false)));
         add(new Mod("crosshair", "Crosshair HUD", false,
                 Opt.cycle("crosshair.style", "Style", 0, "Cross", "Dot", "Circle", "Cross + dot", "Square"),
@@ -52,6 +54,18 @@ public final class Mods {
         add(new Mod("sky", "Sky colour changer", false,
                 Opt.color("sky.color", "Sky colour", 0x78A7FF), Opt.color("sky.cloud", "Cloud colour", 0xFFFFFF),
                 Opt.color("sky.fog", "Fog colour", 0xC0D8FF), Opt.toggle("sky.rainbow", "Rainbow sky", false)));
+        add(new Mod("keys", "Keystrokes HUD", false,
+                Opt.slider("keys.size", "Key size", 14, 36, 22, ""), Opt.toggle("keys.mouse", "Show mouse buttons", true),
+                Opt.toggle("keys.cps", "Show CPS", true), Opt.toggle("keys.space", "Show space bar", true),
+                Opt.toggle("keys.bg", "Background", true), Opt.color("keys.pressed", "Pressed colour", 0xFFFFFF), Opt.color("keys.text", "Text colour", 0xFFFFFF)));
+        add(new Mod("skin3d", "3D skin HUD", false,
+                Opt.slider("skin3d.w", "Size", 30, 120, 50, ""), Opt.slider("skin3d.turn", "Turn the player", -40, 40, 0, ""),
+                Opt.toggle("skin3d.look", "Follows your up/down look", true), Opt.toggle("skin3d.bg", "Background", false)));
+        add(new Mod("hitcolor", "Player hit colour", false,
+                Opt.color("hitcolor.color", "Hit colour", 0x00FFFF), Opt.toggle("hitcolor.players", "Players only", false),
+                Opt.toggle("hitcolor.noRed", "Remove the red hurt flash", true)));
+        add(new Mod("hitbox", "Hitbox colour", false,
+                Opt.color("hitbox.color", "Hitbox colour", 0x00FFFF), Opt.toggle("hitbox.rainbow", "Rainbow", false)));
         add(new Mod("fullbright", "Fullbright", false));
         add(new Mod("lowshield", "Low shield", false,
                 Opt.slider("lowshield.amount", "How low", 5, 60, 25, "")));
