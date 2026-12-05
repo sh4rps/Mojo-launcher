@@ -1,7 +1,7 @@
 package dev.robin.client;
 
-import dev.robin.cosmetics.CosmeticsScreen;
-import dev.robin.motionblur.MotionBlurMod;
+import dev.robin.client.cos.CosmeticsScreen;
+import dev.robin.client.blur.MotionBlurMod;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;

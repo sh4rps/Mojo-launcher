@@ -1,4 +1,4 @@
-package dev.robin.cosmetics;
+package dev.robin.client.cos;
 
 import net.fabricmc.loader.api.FabricLoader;
 import java.io.*;

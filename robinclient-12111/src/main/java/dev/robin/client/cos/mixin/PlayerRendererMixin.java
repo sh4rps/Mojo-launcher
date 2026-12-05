@@ -1,8 +1,8 @@
-package dev.robin.cosmetics.mixin;
+package dev.robin.client.cos.mixin;
 
-import dev.robin.cosmetics.FlameFeature;
-import dev.robin.cosmetics.KatanaFeature;
-import dev.robin.cosmetics.FlameFx;
+import dev.robin.client.cos.FlameFeature;
+import dev.robin.client.cos.KatanaFeature;
+import dev.robin.client.cos.FlameFx;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.render.entity.EntityRendererFactory;
@@ -36,7 +36,7 @@ public abstract class PlayerRendererMixin {
         try {
             PlayerEntityModel m = (PlayerEntityModel) ((LivingEntityRenderer<?, ?, ?>) (Object) this).getModel();
             FlameFx.draw(ms, queue, arm, arm == m.rightArm, rc$slim);
-            dev.robin.cosmetics.ThanosFx.draw(ms, queue, arm, arm == m.rightArm, rc$slim, light);
+            dev.robin.client.cos.ThanosFx.draw(ms, queue, arm, arm == m.rightArm, rc$slim, light);
         } catch (Throwable ignored) { }
     }
 }

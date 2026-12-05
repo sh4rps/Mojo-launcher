@@ -1,4 +1,4 @@
-package dev.robin.cosmetics;
+package dev.robin.client.cos;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;

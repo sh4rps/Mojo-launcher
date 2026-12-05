@@ -1,4 +1,4 @@
-package dev.robin.motionblur;
+package dev.robin.client.blur;
 
 import com.mojang.blaze3d.textures.GpuTextureView;
 import net.fabricmc.api.ClientModInitializer;

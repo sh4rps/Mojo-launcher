@@ -1,4 +1,4 @@
-package dev.robin.cosmetics.mixin;
+package dev.robin.client.cos.mixin;
 
 import net.minecraft.client.render.entity.LivingEntityRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;

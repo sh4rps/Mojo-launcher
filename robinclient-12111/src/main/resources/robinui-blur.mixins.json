@@ -1,6 +1,6 @@
 {
   "required": true,
-  "package": "dev.robin.motionblur.mixin",
+  "package": "dev.robin.client.blur.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": ["PresentMixin"],
   "injectors": { "defaultRequire": 1 }

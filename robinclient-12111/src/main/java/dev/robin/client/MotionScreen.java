@@ -1,6 +1,6 @@
 package dev.robin.client;
 
-import dev.robin.motionblur.MotionBlurMod;
+import dev.robin.client.blur.MotionBlurMod;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;

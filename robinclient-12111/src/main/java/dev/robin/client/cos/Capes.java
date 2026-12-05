@@ -1,4 +1,4 @@
-package dev.robin.cosmetics;
+package dev.robin.client.cos;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;

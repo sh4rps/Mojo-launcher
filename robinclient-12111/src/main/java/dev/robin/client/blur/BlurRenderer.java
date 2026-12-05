@@ -1,4 +1,4 @@
-package dev.robin.motionblur;
+package dev.robin.client.blur;
 
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;

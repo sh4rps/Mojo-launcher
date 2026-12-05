@@ -6,7 +6,7 @@
   "description": "RobinUI v1 - PvP client: HUDs, zoom, free look, sky colours, skin screen, Robin Cosmetics, motion blur. Right Shift opens the menu.",
   "authors": ["Robin"],
   "environment": "client",
-  "entrypoints": { "client": ["dev.robin.client.RobinUI", "dev.robin.cosmetics.RobinCosmetics", "dev.robin.motionblur.MotionBlurMod"] },
-  "mixins": ["robinui.mixins.json", "robincosmetics.mixins.json", "motionblur.mixins.json"],
+  "entrypoints": { "client": ["dev.robin.client.RobinUI", "dev.robin.client.cos.RobinCosmetics", "dev.robin.client.blur.MotionBlurMod"] },
+  "mixins": ["robinui.mixins.json", "robinui-cos.mixins.json", "robinui-blur.mixins.json"],
   "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
 }

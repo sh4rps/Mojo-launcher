@@ -1,7 +1,7 @@
-package dev.robin.motionblur.mixin;
+package dev.robin.client.blur.mixin;
 
 import com.mojang.blaze3d.textures.GpuTextureView;
-import dev.robin.motionblur.MotionBlurMod;
+import dev.robin.client.blur.MotionBlurMod;
 import net.minecraft.client.gl.GlCommandEncoder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
