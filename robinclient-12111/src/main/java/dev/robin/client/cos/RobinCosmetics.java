@@ -17,7 +17,7 @@ public class RobinCosmetics implements ClientModInitializer {
     @Override public void onInitializeClient() {
         Cfg.load();
         KeyBinding key = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.robincosmetics.gui", GLFW.GLFW_KEY_J, KeyBinding.Category.create(Identifier.of("robincosmetics", "controls"))));
+                "key.robincosmetics.gui", GLFW.GLFW_KEY_J, KeyBinding.Category.create(Identifier.of("robinui", "cosmetics"))));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             try {
                 while (key.wasPressed()) if (mc.currentScreen == null && mc.player != null) mc.setScreen(new CosmeticsScreen(null));

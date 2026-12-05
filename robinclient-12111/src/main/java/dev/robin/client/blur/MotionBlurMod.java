@@ -73,10 +73,11 @@ public class MotionBlurMod implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         if (!loaded) load();
+        KeyBinding.Category cat = KeyBinding.Category.create(Identifier.of("robinui", "motionblur"));
         KeyBinding toggle = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.motionblur.toggle", GLFW.GLFW_KEY_B, KeyBinding.Category.create(Identifier.of("motionblur", "controls"))));
+                "key.motionblur.toggle", GLFW.GLFW_KEY_B, cat));
         KeyBinding level = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.motionblur.strength", GLFW.GLFW_KEY_N, KeyBinding.Category.create(Identifier.of("motionblur", "controls"))));
+                "key.motionblur.strength", GLFW.GLFW_KEY_N, cat));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (toggle.wasPressed()) {
                 enabled = !enabled; save();
