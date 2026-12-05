@@ -1,0 +1,119 @@
+package dev.robin.client;
+
+import dev.robin.client.mixin.MinecraftClientAccessor;
+import dev.robin.client.mixin.SimpleOptionAccessor;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.GameMenuScreen;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.item.Items;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import org.lwjgl.glfw.GLFW;
+
+/** RobinUI v1 entry point. */
+public class RobinUI implements ClientModInitializer {
+    private static double savedGamma = -1;
+    private static boolean gammaApplied;
+
+    @Override public void onInitializeClient() {
+        Cfg.load();
+        KeyBinding.Category cat = KeyBinding.Category.create(Identifier.of("robinui", "controls"));
+        KeyBinding menu = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.robinui.menu", GLFW.GLFW_KEY_RIGHT_SHIFT, cat));
+        KeyBinding zoom = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.robinui.zoom", GLFW.GLFW_KEY_C, cat));
+        KeyBinding free = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.robinui.freelook", GLFW.GLFW_KEY_LEFT_ALT, cat));
+
+        // ---- HUD panels
+        HudElementRegistry.addLast(Identifier.of("robinui", "panels"), (ctx, tick) -> { try { Hud.render(ctx); } catch (Throwable t) { t.printStackTrace(); } });
+        HudElementRegistry.replaceElement(VanillaHudElements.STATUS_EFFECTS, orig -> (ctx, tick) -> {
+            if (Mods.on("potion") && Cfg.b("potion.hideVanilla", true)) return;
+            orig.render(ctx, tick);
+        });
+        HudElementRegistry.replaceElement(VanillaHudElements.SCOREBOARD, orig -> (ctx, tick) -> {
+            if (Mods.on("scoreboard") && Cfg.b("scoreboard.hide", false)) return;
+            orig.render(ctx, tick);
+        });
+        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, orig -> (ctx, tick) -> {
+            if (Mods.on("crosshair")) { MinecraftClient mc = MinecraftClient.getInstance(); if (!mc.options.hudHidden) Hud.crosshair(ctx, mc); return; }
+            orig.render(ctx, tick);
+        });
+        HudElementRegistry.replaceElement(VanillaHudElements.HOTBAR, orig -> (ctx, tick) -> {
+            if (!Mods.on("hotbar")) { orig.render(ctx, tick); return; }
+            MinecraftClient mc = MinecraftClient.getInstance();
+            float s = Cfg.i("hotbar.scale", 100) / 100f;
+            int sw = mc.getWindow().getScaledWidth(), sh = mc.getWindow().getScaledHeight();
+            ctx.getMatrices().pushMatrix();
+            ctx.getMatrices().translate(sw / 2f + Cfg.i("hotbar.dx", 0), sh + Cfg.i("hotbar.dy", 0));
+            ctx.getMatrices().scale(s, s);
+            ctx.getMatrices().translate(-sw / 2f, -sh);
+            orig.render(ctx, tick);
+            ctx.getMatrices().popMatrix();
+        });
+
+        // ---- ticking modules
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            try {
+                SkinManager.initOnce();
+                while (menu.wasPressed()) if (mc.currentScreen == null && mc.player != null) mc.setScreen(new MenuScreen(null));
+                Cam.tick(mc, zoom, free);
+                fullbright(mc);
+                if (mc.player != null) {
+                    if (Mods.on("togglesprint") && mc.currentScreen == null && mc.options.forwardKey.isPressed() && !mc.player.isSneaking()
+                            && !mc.player.isUsingItem() && !mc.player.horizontalCollision && mc.player.getHungerManager().getFoodLevel() > 6)
+                        mc.player.setSprinting(true);
+                    if (Mods.on("fastxp") && mc.currentScreen == null && mc.options.useKey.isPressed()
+                            && (mc.player.getMainHandStack().isOf(Items.EXPERIENCE_BOTTLE) || mc.player.getOffHandStack().isOf(Items.EXPERIENCE_BOTTLE)))
+                        ((MinecraftClientAccessor) mc).robinui$setItemUseCooldown(0);
+                }
+                Cfg.saveIfDirty();
+            } catch (Throwable t) { t.printStackTrace(); }
+        });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> { restoreGamma(mc); Cfg.save(); });
+
+        // ---- title screen / pause menu buttons + the turning 3D player on the title screen
+        ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            if (screen instanceof TitleScreen) {
+                Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("RobinUI Mods"), b -> client.setScreen(new MenuScreen(screen))).dimensions(6, 30, 110, 20).build());
+                Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("Change skin"), b -> client.setScreen(new SkinScreen(screen))).dimensions(6, 54, 110, 20).build());
+                try {
+                    int ph = Math.max(70, Math.min(170, h - 110)), pw = ph * 2 / 3;
+                    var pl = SkinScreen.playerWidget(pw, ph);
+                    pl.setPosition(Math.max(6, 61 - pw / 2), 80);
+                    Screens.getButtons(screen).add(pl);
+                } catch (Throwable t) { t.printStackTrace(); }
+            } else if (screen instanceof GameMenuScreen) {
+                Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("RobinUI Mods"), b -> client.setScreen(new MenuScreen(screen))).dimensions(6, 58, 110, 20).build());
+            }
+            if (screen instanceof HandledScreen<?>) {
+                ScreenEvents.afterRender(screen).register((s, ctx, mx, my, delta) -> {
+                    var tr = client.textRenderer;
+                    Text t = Text.literal("RobinClient").styled(st -> st.withColor(0x55FFFF));
+                    ctx.drawTextWithShadow(tr, t, s.width - tr.getWidth(t) - 4, s.height - 12, 0xFF55FFFF);
+                });
+            }
+        });
+    }
+
+    private static void fullbright(MinecraftClient mc) {
+        var gamma = mc.options.getGamma();
+        if (Mods.on("fullbright")) {
+            if (!gammaApplied) { savedGamma = gamma.getValue(); gammaApplied = true; }
+            if (gamma.getValue() < 15.0) ((SimpleOptionAccessor) (Object) gamma).robinui$setRaw(16.0);
+        } else if (gammaApplied) restoreGamma(mc);
+    }
+
+    private static void restoreGamma(MinecraftClient mc) {
+        if (gammaApplied && savedGamma >= 0) ((SimpleOptionAccessor) (Object) mc.options.getGamma()).robinui$setRaw(savedGamma);
+        gammaApplied = false;
+    }
+}

@@ -48,6 +48,11 @@ public class MotionBlurMod implements ClientModInitializer {
         } catch (IOException ignored) { }
     }
 
+    public static boolean isEnabled() { if (!loaded) load(); return enabled; }
+    public static void setEnabled(boolean v) { if (!loaded) load(); enabled = v; save(); }
+    public static int getStrength() { if (!loaded) load(); return strength; }
+    public static void setStrength(int v) { if (!loaded) load(); strength = Math.max(5, Math.min(95, v)); save(); }
+
     /** Called by the mixin right before the finished frame is shown. */
     public static void onPresent(GpuTextureView view) {
         if (broken) return;
