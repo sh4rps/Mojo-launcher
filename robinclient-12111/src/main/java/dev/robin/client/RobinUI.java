@@ -76,6 +76,7 @@ public class RobinUI implements ClientModInitializer {
                 while (menu.wasPressed()) if (mc.currentScreen == null && mc.player != null) mc.setScreen(new MenuScreen(null));
                 Cam.tick(mc, zoom, free);
                 fullbright(mc);
+                hitboxes(mc);
                 if (mc.player != null) {
                     if (Mods.on("togglesprint") && mc.currentScreen == null && mc.options.forwardKey.isPressed() && !mc.player.isSneaking()
                             && !mc.player.isUsingItem() && !mc.player.horizontalCollision && mc.player.getHungerManager().getFoodLevel() > 6)
@@ -111,6 +112,19 @@ public class RobinUI implements ClientModInitializer {
                 });
             }
         });
+    }
+
+    private static boolean hbOwned;
+    private static void hitboxes(MinecraftClient mc) {
+        try {
+            var id = net.minecraft.client.gui.hud.debug.DebugHudEntries.ENTITY_HITBOXES;
+            var prof = mc.debugHudEntryList;
+            boolean want = Mods.on("hitbox") && Cfg.b("hitbox.show", true);
+            boolean vis = prof.isEntryVisible(id);
+            if (want && !vis) { prof.toggleVisibility(id); hbOwned = true; }
+            else if (!want && vis && hbOwned) { prof.toggleVisibility(id); hbOwned = false; }
+            else if (!want) hbOwned = false;
+        } catch (Throwable ignored) { }
     }
 
     private static void fullbright(MinecraftClient mc) {

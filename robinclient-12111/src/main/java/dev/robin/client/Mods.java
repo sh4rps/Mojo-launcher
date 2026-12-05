@@ -65,7 +65,7 @@ public final class Mods {
                 Opt.color("hitcolor.color", "Hit colour", 0x00FFFF), Opt.toggle("hitcolor.players", "Players only", false),
                 Opt.toggle("hitcolor.noRed", "Remove the red hurt flash", true)));
         add(new Mod("hitbox", "Hitbox colour", false,
-                Opt.color("hitbox.color", "Hitbox colour", 0x00FFFF), Opt.toggle("hitbox.rainbow", "Rainbow", false)));
+                Opt.toggle("hitbox.show", "Show hitboxes (like F3+B)", true), Opt.color("hitbox.color", "Hitbox colour", 0x00FFFF), Opt.toggle("hitbox.rainbow", "Rainbow", false)));
         add(new Mod("fullbright", "Fullbright", false));
         add(new Mod("lowshield", "Low shield", false,
                 Opt.slider("lowshield.amount", "How low", 5, 60, 25, "")));

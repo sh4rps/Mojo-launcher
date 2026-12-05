@@ -3,6 +3,6 @@
   "package": "dev.robin.client.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": ["SimpleOptionAccessor", "MinecraftClientAccessor", "GameRendererMixin", "MouseMixin", "EntityMixin", "CameraMixin",
-             "DebugHudMixin", "EnvAttrMixin", "OutlineMixin", "FireMixin", "HeldItemMixin", "ItemEntityMixin"],
+             "DebugHudMixin", "EnvAttrMixin", "OutlineMixin", "FireMixin", "HeldItemMixin", "ItemEntityMixin", "DrawFillMixin", "HitColorMixin", "HitboxColorMixin"],
   "injectors": { "defaultRequire": 0 }
 }
