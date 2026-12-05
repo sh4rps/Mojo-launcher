@@ -1,0 +1,66 @@
+name: Robin Launcher TL (desktop-style UI) build
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish a GitHub release'
+        default: 'true'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get MojoLauncher source (GPLv3, with submodules)
+        run: git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/MojoLauncher/MojoLauncher src
+      - name: Get LTW renderer
+        uses: dawidd6/action-download-artifact@v6
+        continue-on-error: true
+        with:
+          repo: MojoLauncher/LTW
+          workflow: android.yml
+          workflow_conclusion: success
+          name: output-aar
+          path: src/app_mojo/libs
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.5' }
+      - name: Install NDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "platforms;android-36" "build-tools;36.0.0"
+      - name: Fork identity (separate package + name so it installs beside the original)
+        working-directory: src
+        run: |
+          sed -i 's/git\.artdeell\.mjlaunch/com.robin.launcher.tl/g' app_mojo/build.gradle
+          sed -i 's#<string name="app_short_name">[^<]*</string>#<string name="app_short_name">Robin Launcher TL</string>#' app_mojo/src/main/res/values*/strings.xml
+          grep -n "com.robin.launcher.tl" app_mojo/build.gradle
+          grep -rn 'app_short_name">' app_mojo/src/main/res/values/strings.xml
+      - name: Desktop-style UI overlay
+        run: |
+          cp -r tl-launcher/res/* src/app_mojo/src/main/res/
+          sed -i 's#<string name="main_play">[^<]*</string>#<string name="main_play">Enter the game</string>#' src/app_mojo/src/main/res/values/strings.xml
+          grep -n 'main_play"' src/app_mojo/src/main/res/values/strings.xml
+      - name: Build
+        working-directory: src
+        run: gradle --no-daemon :app_mojo:assembleFullRelease
+      - name: Sign
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          APK=$(ls src/app_mojo/build/outputs/apk/full/release/*.apk | head -1)
+          echo "built: $APK"
+          $BT/zipalign -f -p 4 "$APK" aligned.apk
+          $BT/apksigner sign --ks v2/robin.jks --ks-key-alias mojo --ks-pass pass:mojogames --key-pass pass:mojogames --out RobinLauncherTL.apk aligned.apk
+          $BT/apksigner verify RobinLauncherTL.apk && ls -la RobinLauncherTL.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: robinlauncher-tl-apk, path: RobinLauncherTL.apk }
+      - name: Release
+        if: ${{ github.event.inputs.release == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete robinlauncher-tl-v1 --cleanup-tag --yes || true
+          gh release create robinlauncher-tl-v1 RobinLauncherTL.apk --title "Robin Launcher TL" --notes "Robin Launcher TL: MojoLauncher fork (GPLv3) with a desktop-launcher style home screen: dark theme, card menu, version picker and a big green Enter-the-game button at the bottom. Own design and name, not affiliated with any other launcher. Untested on device. Credit: MojoLauncher team, PojavLauncher team."

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TLCard" parent="Widget.AppCompat.Button">
+        <item name="android:background">@drawable/tl_card</item>
+        <item name="android:textColor">@color/primary_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:paddingStart">@dimen/_14sdp</item>
+        <item name="android:drawablePadding">@dimen/_10sdp</item>
+        <item name="android:layout_height">@dimen/_52sdp</item>
+        <item name="android:layout_marginHorizontal">@dimen/_8sdp</item>
+        <item name="android:layout_marginTop">@dimen/_6sdp</item>
+    </style>
+</resources>
