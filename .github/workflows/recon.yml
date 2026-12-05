@@ -21,11 +21,14 @@ jobs:
           S() { javap -p -cp "$J" "$@" 2>&1 | grep "(\|class \|^Error\|static final"; }
           S() { javap -p -cp "$J" "$@" 2>&1 | grep "(\|class \|^Error\|static final" || true; }
           F() { javap -p -cp "$J" "$@" 2>&1 | grep -v "(" || true; }
-          { echo "##### classes"; unzip -l "$J" | awk '{print $4}' | grep -i "hitbox\|OverlayTexture\|Sidebar\|Scoreboard" | head -40
-          for c in net.minecraft.client.render.entity.EntityRenderDispatcher net.minecraft.client.render.OverlayTexture net.minecraft.client.gui.screen.ingame.InventoryScreen net.minecraft.client.render.entity.LivingEntityRenderer; do echo "##### $c"; S $c | cut -c1-260; done
-          for c in net.minecraft.client.render.entity.state.EntityHitboxAndView net.minecraft.entity.EntityHitboxAndView net.minecraft.client.render.entity.state.EntityHitbox net.minecraft.client.render.state.EntityHitbox net.minecraft.client.render.debug.EntityHitboxDebugRenderer; do echo "## $c"; S $c | cut -c1-260; F $c; done
-          echo "##### DrawContext"; S net.minecraft.client.gui.DrawContext | grep -i "fill\|Entity" || true
-          echo "##### InGameHud"; S net.minecraft.client.gui.hud.InGameHud | grep -i "scoreboard\|sidebar" || true
+          { echo "##### classes"; unzip -l "$J" | awk '{print $4}' | grep -i "DebugHudEntr\|debug/DebugRenderer\|DebugHudEntryHitbox\|EntityRenderManager\|EntityRenderDispatcher" | head -40
+          echo "##### MinecraftClient"; S net.minecraft.client.MinecraftClient | grep -i "debug\|hitbox" || true
+          F net.minecraft.client.MinecraftClient | grep -i "debug\|hitbox" || true
+          echo "##### InGameHud dbg"; F net.minecraft.client.gui.hud.InGameHud | grep -i "debug" || true
+          echo "##### DebugHud"; S net.minecraft.client.gui.hud.DebugHud | head -40 || true
+          for c in net.minecraft.client.gui.hud.debug.DebugHudEntries net.minecraft.client.gui.hud.debug.DebugHudProfile net.minecraft.client.render.debug.DebugRenderer net.minecraft.client.render.entity.EntityRenderManager; do echo "## $c"; S $c | cut -c1-240; F $c | grep -i "hitbox" || true; done
+          echo "##### EntityRenderState hitbox"; unzip -l "$J" | awk '{print $4}' | grep -i "render/entity/state/EntityRenderState"; F net.minecraft.client.render.entity.state.EntityRenderState | head -40
+          echo "##### LivingState"; F net.minecraft.client.render.entity.state.LivingEntityRenderState | head -60
           } > $GITHUB_WORKSPACE/recon-out.txt
       - name: show
         run: cat recon-out.txt
