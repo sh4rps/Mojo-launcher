@@ -1,0 +1,11 @@
+name: verify vulkanmod jar
+on: workflow_dispatch
+jobs:
+  v:
+    runs-on: ubuntu-22.04
+    steps:
+      - run: |
+          curl -sL -o v.jar "https://github.com/sh4rps/Mojo-launcher/releases/download/vulkanmod-compat-1.21.11/VulkanMod-0.6.8%2B1.21.11-phone-compat5rp.jar"
+          ls -l v.jar; sha256sum v.jar
+          unzip -tq v.jar | tail -2
+          mkdir x; for j in $(unzip -Z1 v.jar | grep "^META-INF/jars/.*jar$"); do unzip -qo v.jar "$j" -d x; echo "$j: $(unzip -tq x/$j | tail -1)"; done
