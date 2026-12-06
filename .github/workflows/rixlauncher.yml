@@ -1,0 +1,52 @@
+name: RixLauncher (build)
+on:
+  workflow_dispatch:
+    inputs:
+      release: { description: 'Publish a release', default: 'true' }
+permissions:
+  contents: write
+concurrency:
+  group: rixlauncher
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the Aerix Launcher source (LGPL-3.0)
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/entitybrian69-bit/Aerix-launcher.git src
+          git -C src log -1 --format='source commit: %H %cd'
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Get LTW
+        uses: dawidd6/action-download-artifact@v6
+        continue-on-error: true
+        with:
+          repo: MojoLauncher/LTW
+          workflow: android.yml
+          workflow_conclusion: success
+          name: output-aar
+          path: src/app_pojavlauncher/libs
+      - name: Rebrand as RixLauncher
+        run: python3 rix/rebrand.py src rix
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Build
+        working-directory: src
+        env:
+          CURSEFORGE_API_KEY: ''
+        run: |
+          if ! gradle :app_pojavlauncher:assembleNoruntimeRelease > /tmp/g.log 2>&1; then
+            grep -E "^e: |error: |What went wrong|FAILURE|Could not|not found|Resource" /tmp/g.log | head -30 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done
+            tail -60 /tmp/g.log; exit 1
+          fi
+          ls -la app_pojavlauncher/build/outputs/apk/noruntime/release/
+      - name: Release
+        if: ${{ github.event.inputs.release != 'false' }}
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          APK=$(ls src/app_pojavlauncher/build/outputs/apk/noruntime/release/*.apk | head -1)
+          cp "$APK" RixLauncher.apk; ls -l RixLauncher.apk
+          gh release delete rixlauncher -y --cleanup-tag || true
+          gh release create rixlauncher RixLauncher.apk --title "RixLauncher" --notes "RixLauncher: a rebranded build of Aerix Launcher (LGPL-3.0, source: https://github.com/entitybrian69-bit/Aerix-launcher). New name and logo, arm64 only, English+Hindi only, game folder games/RixLauncher in internal storage (needs All files access). Runtimes download on demand. Untested on device. Not affiliated with the Aerix Launcher author."

@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Rebrands the Aerix Launcher source (LGPL-3.0, github.com/entitybrian69-bit/Aerix-launcher) as RixLauncher.
+usage: rebrand.py <aerix-source-dir> <rix-dir>"""
+import os, re, sys, shutil
+src, rix = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+app = f'{src}/app_pojavlauncher'; main = f'{app}/src/main'
+def rd(p): return open(p, encoding='utf-8').read()
+def wr(p, s): open(p, 'w', encoding='utf-8').write(s)
+def sub1(p, old, new, count=1):
+    s = rd(p)
+    if old not in s: print('WARN pattern missing in', p, ':', old[:60]); return
+    wr(p, s.replace(old, new, count) if count else s.replace(old, new))
+
+# ---- 1. user-visible text -------------------------------------------------------------------------
+def brand(t):
+    t = t.replace('Aerix Launcher', 'RixLauncher').replace('AerixLauncher', 'RixLauncher').replace('Aerix launcher', 'RixLauncher')
+    return re.sub(r'\bAerix\b(?![-/_]|\.[A-Za-z])', 'Rix', t)
+def protected(t): return 'http' in t or 'github' in t or '@' in t
+LIT = re.compile(r'"(?:[^"\\\n]|\\.)*"')
+n = 0
+for root, _, files in os.walk(f'{main}/java'):
+    for f in files:
+        if not f.endswith(('.java', '.kt')): continue
+        p = os.path.join(root, f); s = rd(p)
+        def lit(m):
+            t = m.group(0)
+            if 'Aerix' not in t or protected(t): return t
+            return brand(t)
+        s2 = LIT.sub(lit, s)
+        if s2 != s: wr(p, s2); n += 1
+print('string literals rebranded in', n, 'files')
+n = 0
+for d in os.listdir(f'{main}/res'):
+    if not d.startswith('values'): continue
+    for f in os.listdir(f'{main}/res/{d}'):
+        if not f.endswith('.xml'): continue
+        p = f'{main}/res/{d}/{f}'; lines = rd(p).split('\n'); ch = False
+        for i, l in enumerate(lines):
+            if 'Aerix' in l and not protected(l) and 'name="aerix' not in l.split('>')[0] or ('Aerix' in l and not protected(l)):
+                nl = brand(l)
+                if nl != l: lines[i] = nl; ch = True
+        if ch: wr(p, '\n'.join(lines)); n += 1
+print('values files rebranded:', n)
+
+# ---- 2. package id + labels + size -----------------------------------------------------------------
+NEW_ID = 'dev.robin.rixlauncher'
+for p in [f'{app}/build.gradle', f'{main}/AndroidManifest.xml', f'{main}/java/net/kdt/pojavlaunch/tasks/DataMigrationPolicy.java',
+          f'{main}/java/net/kdt/pojavlaunch/LauncherActivity.java']:
+    wr(p, rd(p).replace('net.al.aerixlauncher', NEW_ID))
+g = rd(f'{app}/build.gradle')
+g = g.replace('Aerix Launcher', 'RixLauncher')
+# release: own key, arm64 only, English + Hindi only (smaller APK)
+g = g.replace('signingConfig signingConfigs.aerixRelease', 'signingConfig signingConfigs.rixKey')
+g = g.replace('    signingConfigs {\n', '''    signingConfigs {
+        rixKey {
+            storeFile file("rix.jks")
+            storePassword "rixlauncher123"
+            keyAlias "rix"
+            keyPassword "rixlauncher123"
+        }
+''', 1)
+g = g.replace('        multiDexEnabled false //important', '''        multiDexEnabled false //important
+        ndk { abiFilters "arm64-v8a" }
+        resourceConfigurations += ["en", "hi"]''', 1)
+wr(f'{app}/build.gradle', g)
+shutil.copy(f'{rix}/rix.jks', f'{app}/rix.jks')
+
+# ---- 3. icon ----------------------------------------------------------------------------------------
+for f in ['ic_aerix_adaptive_foreground.xml', 'ic_aerix_adaptive_monochrome.xml']:
+    p = f'{main}/res/drawable/{f}'
+    if os.path.exists(p): os.remove(p)
+for d in os.listdir(f'{rix}/res'):
+    os.makedirs(f'{main}/res/{d}', exist_ok=True)
+    for f in os.listdir(f'{rix}/res/{d}'):
+        shutil.copy(f'{rix}/res/{d}/{f}', f'{main}/res/{d}/{f}')
+for f in ['aerix-logo.png', 'aerix-launcher-logo.png']:
+    if os.path.exists(f'{src}/assets/{f}'): shutil.copy(f'{rix}/logo-preview.png', f'{src}/assets/{f}')
+
+# ---- 4. game folder: /storage/emulated/0/games/RixLauncher (needs "All files access") ------------------
+t = f'{main}/java/net/kdt/pojavlaunch/Tools.java'
+s = rd(t).replace('games/PojavLauncher', 'games/RixLauncher')
+s = s.replace('''    private static @Nullable File getPojavStorageRoot(Context ctx) {
+''', '''    private static @Nullable File getPojavStorageRoot(Context ctx) {
+        if (SDK_INT >= 30 && Environment.isExternalStorageManager()) {
+            File rixRoot = new File(Environment.getExternalStorageDirectory(), "games/RixLauncher");
+            if (isWritableStorageRoot(rixRoot)) return rixRoot;
+        }
+''', 1)
+wr(t, s)
+m = f'{main}/AndroidManifest.xml'
+sub1(m, '<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />')
+la = f'{main}/java/net/kdt/pojavlaunch/LauncherActivity.java'
+sub1(la, '        Tools.ensureStorageConstants(getApplicationContext());\n', '''        if (Build.VERSION.SDK_INT >= 30 && !android.os.Environment.isExternalStorageManager()) {
+            // RixLauncher keeps its files in the "games/RixLauncher" folder of internal storage, which needs "All files access".
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); } catch (Exception ignored) { }
+            }
+            android.widget.Toast.makeText(this, "Allow \\"All files access\\", then reopen RixLauncher: your games folder is games/RixLauncher", android.widget.Toast.LENGTH_LONG).show();
+        }
+        Tools.ensureStorageConstants(getApplicationContext());
+''')
+print('rebrand done')
