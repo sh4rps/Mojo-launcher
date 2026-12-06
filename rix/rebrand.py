@@ -128,12 +128,7 @@ sub1(q, '    private float mOriginalGyroSensitivity, mOriginalMouseSpeed, mOrigi
 sub1(q, '            PREF_GAME_MOUSE_SENSITIVITY = mOriginalMouseSpeed;', '            PREF_GAME_MOUSE_SENSITIVITY = mOriginalMouseSpeed;\n            PREF_MOUSESPEED = mOriginalCursorSpeed;')
 
 # ---- 6. notification icon = white "R", no rocket (Team Aerix) entry, no Music, Discord "Playing RixLauncher" ---------
-from PIL import Image, ImageDraw, ImageFont
-_f = ImageFont.truetype('/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf', 84)
-_im = Image.new('RGBA', (96, 96), (0, 0, 0, 0)); _d = ImageDraw.Draw(_im)
-_bb = _d.textbbox((0, 0), 'R', font=_f)
-_d.text(((96 - (_bb[2] - _bb[0])) // 2 - _bb[0], (96 - (_bb[3] - _bb[1])) // 2 - _bb[1]), 'R', font=_f, fill=(255, 255, 255, 255))
-_im.save(f'{main}/res/drawable-nodpi/notif_icon.png')
+shutil.copy(f'{rix}/notif_icon.png', f'{main}/res/drawable-nodpi/notif_icon.png')
 
 nav = f'{main}/java/net/kdt/pojavlaunch/aerix/ui/AerixNavigationRail.kt'
 s = rd(nav)
