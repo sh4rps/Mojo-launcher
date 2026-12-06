@@ -11,6 +11,22 @@ def sub1(p, old, new, count=1):
     if old not in s: print('WARN pattern missing in', p, ':', old[:60]); return
     wr(p, s.replace(old, new, count) if count else s.replace(old, new))
 
+# ---- 0. trim: no Contribution entry, no Aerix client (Fast client stays), no Aetherium card -------------------
+A = f'{main}/java/net/kdt/pojavlaunch/aerix/ui'
+p = f'{A}/AerixNavigationRail.kt'; s0 = rd(p)
+s1 = re.sub(r'\n\s*RailIconItem\(R\.drawable\.aerix_ic_group_outlined, stringResource\(R\.string\.aerix_nav_contribution\),.*?onNavigate\(LauncherSection\.CONTRIBUTION\) \}\n', '\n', s0, flags=re.S)
+print('contribution removed' if s1 != s0 else 'WARN contribution not found'); wr(p, s1)
+p = f'{A}/screens/ClientHubScreen.kt'; s0 = rd(p)
+s1 = re.sub(r'\n\s*OwnerCard\(\s*photo = R\.drawable\.client_owner_sahil,.*?modifier = Modifier\.weight\(1f\)\s*\)\n', '\n', s0, count=1, flags=re.S)
+print('aerix client removed' if s1 != s0 else 'WARN aerix client not found'); wr(p, s1)
+p = f'{A}/screens/SettingsScreen.kt'; s0 = rd(p)
+s1 = re.sub(r'\n\s*// Group 5: the Aetherium mod\..*?onClick = \{ AerixNav\.navigate\(LauncherSection\.DISCOVER\) \}\s*\)\s*\}\s*\}\n', '\n', s0, count=1, flags=re.S)
+print('aetherium card removed' if s1 != s0 else 'WARN aetherium card not found'); wr(p, s1)
+sub_ok = rd(f'{A}/AerixNavigationRail.kt').replace('R.drawable.aerix_ic_client_crystal, "Aerix Client"', 'R.drawable.aerix_ic_client_crystal, "Clients"'); wr(f'{A}/AerixNavigationRail.kt', sub_ok)
+# own intro video (the original shows another launcher's logo)
+os.makedirs(f'{main}/res/raw', exist_ok=True)
+for f in os.listdir(f'{rix}/raw'): shutil.copy(f'{rix}/raw/{f}', f'{main}/res/raw/{f}')
+
 # ---- 1. user-visible text -------------------------------------------------------------------------
 def brand(t):
     t = t.replace('Aerix Launcher', 'RixLauncher').replace('AerixLauncher', 'RixLauncher').replace('Aerix launcher', 'RixLauncher')
