@@ -118,3 +118,11 @@ sub1(la, '        Tools.ensureStorageConstants(getApplicationContext());\n', '''
         Tools.ensureStorageConstants(getApplicationContext());
 ''')
 print('rebrand done')
+
+# ---- 5. quick settings mouse speed must take effect immediately, in the game and on in-game menus ----------
+q = f'{main}/java/net/kdt/pojavlaunch/prefs/QuickSettingSideDialog.java'
+sub1(q, '            PREF_GAME_MOUSE_SENSITIVITY = progress / 100f;\n            mEditor.putInt("gameMouseSensitivity", progress);',
+        '            PREF_GAME_MOUSE_SENSITIVITY = progress / 100f;\n            PREF_MOUSESPEED = progress / 100f; // the pointer on inventory/menus uses this one\n            mEditor.putInt("gameMouseSensitivity", progress);\n            mEditor.putInt("mousespeed", progress);')
+sub1(q, '        mOriginalMouseSpeed = PREF_GAME_MOUSE_SENSITIVITY;', '        mOriginalMouseSpeed = PREF_GAME_MOUSE_SENSITIVITY;\n        mOriginalCursorSpeed = PREF_MOUSESPEED;')
+sub1(q, '    private float mOriginalGyroSensitivity, mOriginalMouseSpeed, mOriginalResolution;', '    private float mOriginalGyroSensitivity, mOriginalMouseSpeed, mOriginalResolution, mOriginalCursorSpeed;')
+sub1(q, '            PREF_GAME_MOUSE_SENSITIVITY = mOriginalMouseSpeed;', '            PREF_GAME_MOUSE_SENSITIVITY = mOriginalMouseSpeed;\n            PREF_MOUSESPEED = mOriginalCursorSpeed;')
