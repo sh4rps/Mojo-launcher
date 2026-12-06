@@ -105,7 +105,7 @@ $('savepw').onclick=async()=>{
     const enc=Seal.seal(k.key,pw);
     await gh('/actions/secrets/BOT_PASSWORD',{method:'PUT',body:JSON.stringify({encrypted_value:enc,key_id:k.key_id})});
     $('pw').value='';
-    say('Password saved. Press Start so the bot uses it.');
+    say('Password saved for ALL bots. Start or Rejoin a bot so it uses it.');
   }catch(e){say('Failed: '+e.message)}
 };
 $('check').onclick=async()=>{

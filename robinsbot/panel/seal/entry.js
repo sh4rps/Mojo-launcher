@@ -2,8 +2,8 @@
 const nacl = require('tweetnacl')
 const { blake2b } = require('blakejs')
 
-function b64d(s) { return Uint8Array.from(Buffer.from(s, 'base64')) }
-function b64e(u) { return Buffer.from(u).toString('base64') }
+function b64d(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u }
+function b64e(u) { let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s) }
 function concat(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a, 0); o.set(b, a.length); return o }
 
 // publicKeyB64: GitHub's repo public key (base64). returns base64 sealed box.
