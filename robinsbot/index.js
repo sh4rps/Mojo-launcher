@@ -28,10 +28,6 @@ function connect() {
   bot = mineflayer.createBot({ host: HOST, port: PORT, username: NAME, version: VERSION, auth: AUTH, hideErrors: false })
 
   let loggedIn = false
-  const sendLogin = () => {
-    if (!PASSWORD) return
-    bot.chat(`/login ${PASSWORD}`)
-  }
 
   bot.once('spawn', () => {
     attempts = 0
@@ -53,15 +49,43 @@ function connect() {
     }
   })
 
-  // auth plugins (AuthMe & co) ask for /register or /login in chat
+  // auth plugins (AuthMe & co) ask for /register or /login in chat.
+  // /register is sent in the form the server asks for: "/register <pw> <pw>" (password + confirm) or "/register <pw>".
+  // The result is printed as ::notice lines, so the app's Status button can show it.
+  const note = (t) => { log('[auth]', t); console.log('::notice title=Bot ' + NAME + '::' + t) }
+  let regForm = 0, authSent = 0, lastSend = 0
+  const send = (cmd, what) => {
+    if (Date.now() - lastSend < 2500 || authSent >= 8) return
+    lastSend = Date.now(); authSent++
+    bot.chat(cmd)
+    note(what)
+  }
+  const regCmd = (m) => {
+    const t = m.match(/\/(?:register|reg)((?:\s+[<\[][^>\]]*[>\]])+)/i)
+    let two = regForm === 0
+    if (t) { const n = (t[1].match(/[<\[]/g) || []).length; if (n === 1) two = false; else if (n >= 2) two = true; if (regForm === 1) two = !two }
+    else if (/confirm|repeat|twice|again/.test(m)) two = true
+    return two ? `/register ${PASSWORD} ${PASSWORD}` : `/register ${PASSWORD}`
+  }
   bot.on('messagestr', (msg) => {
     const m = msg.toLowerCase()
     log('[chat]', msg)
-    if (!PASSWORD || loggedIn) return
-    if (m.includes('/register') || m.includes('/reg ')) { bot.chat(`/register ${PASSWORD} ${PASSWORD}`); log('sent /register') }
-    else if (m.includes('/login') || m.includes('/l ') || m.includes('please login') || m.includes('please log in') || m.includes('log in with')) { bot.chat(`/login ${PASSWORD}`); log('sent /login') }
-    else if (m.includes('successfully logged') || m.includes('successful login') || m.includes('registered successfully') || m.includes('logged in') || m.includes('successfully registered')) { loggedIn = true; log('login accepted') }
+    if (!PASSWORD) return
+    if (/successfully (logged|registered)|successful login|registered successfully|logged in|login successful|you are now logged|has been registered|login success/.test(m) && !/not logged|please|\/login|\/register/.test(m)) {
+      if (!loggedIn) { loggedIn = true; note('OK - login accepted by the server: ' + msg.slice(0, 80)) }
+      return
+    }
+    if (loggedIn) return
+    if (/wrong password|incorrect password|invalid password|password is wrong|wrong pass/.test(m)) {
+      note('FAILED - the server says the password is wrong. The bot name "' + NAME + '" is already registered with a different password. Change the password in the app (Save password) to the one used when it registered, or use a new bot name.')
+      authSent = 8; return
+    }
+    if (/usage:?\s*\/(register|reg)|invalid (arguments|syntax)|passwords? (do not|don't) match|unmatched/.test(m) && authSent) { regForm = 1 - regForm; send(regCmd(m), 'trying the other /register form'); return }
+    if (/already registered|already (have|has) an account|already exists/.test(m)) { send(`/login ${PASSWORD}`, 'already registered - sending /login'); return }
+    if (m.includes('/register') || m.includes('/reg ') || m.includes('please register') || m.includes('register with')) send(regCmd(m), 'server asked to register - sent /register')
+    else if (m.includes('/login') || m.includes('/l ') || m.includes('please login') || m.includes('please log in') || m.includes('log in with')) send(`/login ${PASSWORD}`, 'server asked to log in - sent /login')
   })
+  bot.once('spawn', () => setTimeout(() => { if (PASSWORD && !loggedIn && authSent === 0) note('joined, the server did not ask for /login or /register (maybe it needs none)') }, 8000))
 
   // owner commands by whisper: !say <text>, !jump, !quit
   bot.on('whisper', (user, message) => {

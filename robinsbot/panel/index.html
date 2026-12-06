@@ -128,7 +128,16 @@ const active=r=>r.filter(x=>x.status==='in_progress'||x.status==='queued'||x.sta
 $('status').onclick=async()=>{
   try{const d=await gh('/actions/workflows/'+WF+'/runs?per_page=20');const r=active(d.workflow_runs);
     if(!r.length){say('No bot is running.');return}
-    say(r.map(x=>(x.display_title||'bot')+'  ['+x.status+']  started '+new Date(x.created_at).toLocaleTimeString()+'\n'+x.html_url).join('\n\n')+'\n\nOpen a link, then "Run bot" to read that bot\'s log.')
+    const out=[];
+    for(const x of r){
+      let lines=[];
+      try{
+        const j=await gh('/actions/runs/'+x.id+'/jobs');
+        for(const job of j.jobs){const an=await gh('/check-runs/'+job.id+'/annotations');for(const a of an){if(a.message)lines.push('- '+a.message)}}
+      }catch(e){}
+      out.push((x.display_title||'bot')+'  ['+x.status+']  started '+new Date(x.created_at).toLocaleTimeString()+'\n'+(lines.length?lines.slice(-6).join('\n'):'(no login info yet - press Status again in a few seconds)')+'\n'+x.html_url);
+    }
+    say(out.join('\n\n'))
   }catch(e){say('Failed: '+e.message)}
 };
 async function stopRuns(filter){
