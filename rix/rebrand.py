@@ -148,3 +148,9 @@ ap = f'{main}/java/net/kdt/pojavlaunch/aerix/bridge/AerixPreferences.kt'
 s = rd(ap).replace('var discordGameProfileMode by mutableStateOf(true)', 'var discordGameProfileMode by mutableStateOf(false)')
 s = s.replace('p.getBoolean(KEY_DISCORD_GAME_PROFILE_MODE, true)', 'p.getBoolean(KEY_DISCORD_GAME_PROFILE_MODE, false)')
 wr(ap, s)
+
+# ---- 7. in-launcher logos (above Home icon, About, Discord card) + "Built by Robin" ---------------------------
+for _n in ['ic_aerix_mark.png', 'aerix_logo.png']:
+    shutil.copy(f'{rix}/rix_mark.png', f'{main}/res/drawable-nodpi/{_n}')
+sub1(nav, 'text = "AERIX"', 'text = "RIX"')
+sub1(f'{main}/java/net/kdt/pojavlaunch/aerix/ui/screens/SettingsScreen.kt', 'Built by entitybrian"', 'Built by Robin"')
