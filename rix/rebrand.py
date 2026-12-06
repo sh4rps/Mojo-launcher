@@ -126,3 +126,30 @@ sub1(q, '            PREF_GAME_MOUSE_SENSITIVITY = progress / 100f;\n           
 sub1(q, '        mOriginalMouseSpeed = PREF_GAME_MOUSE_SENSITIVITY;', '        mOriginalMouseSpeed = PREF_GAME_MOUSE_SENSITIVITY;\n        mOriginalCursorSpeed = PREF_MOUSESPEED;')
 sub1(q, '    private float mOriginalGyroSensitivity, mOriginalMouseSpeed, mOriginalResolution;', '    private float mOriginalGyroSensitivity, mOriginalMouseSpeed, mOriginalResolution, mOriginalCursorSpeed;')
 sub1(q, '            PREF_GAME_MOUSE_SENSITIVITY = mOriginalMouseSpeed;', '            PREF_GAME_MOUSE_SENSITIVITY = mOriginalMouseSpeed;\n            PREF_MOUSESPEED = mOriginalCursorSpeed;')
+
+# ---- 6. notification icon = white "R", no rocket (Team Aerix) entry, no Music, Discord "Playing RixLauncher" ---------
+from PIL import Image, ImageDraw, ImageFont
+_f = ImageFont.truetype('/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf', 84)
+_im = Image.new('RGBA', (96, 96), (0, 0, 0, 0)); _d = ImageDraw.Draw(_im)
+_bb = _d.textbbox((0, 0), 'R', font=_f)
+_d.text(((96 - (_bb[2] - _bb[0])) // 2 - _bb[0], (96 - (_bb[3] - _bb[1])) // 2 - _bb[1]), 'R', font=_f, fill=(255, 255, 255, 255))
+_im.save(f'{main}/res/drawable-nodpi/notif_icon.png')
+
+nav = f'{main}/java/net/kdt/pojavlaunch/aerix/ui/AerixNavigationRail.kt'
+s = rd(nav)
+import re as _re
+s, n1 = _re.subn(r'\n\s*RailIconItem\(R\.drawable\.aerix_ic_rocket_launch_filled, "Our other new releases",[^\n]*\n[^\n]*OTHER_RELEASES\) \}', '', s)
+s, n2 = _re.subn(r'\n\s*RailIconItem\(R\.drawable\.aerix_ic_music_note, "Music\'s",\n[^\n]*\n[^\n]*MUSICS\) \}\)', '', s)
+s, n3 = _re.subn(r'\n\s*RailIconItem\(\n\s*R\.drawable\.aerix_ic_music_note,\n\s*"Music\'s",\n[^\n]*\n\s*\) \{ onNavigate\(LauncherSection\.MUSICS\) \}', '', s)
+print('rail removed', n1, n2, n3)
+assert n1 == 1 and n2 == 1 and n3 == 1
+wr(nav, s)
+
+dp = f'{main}/java/net/kdt/pojavlaunch/aerix/discord/AerixDiscordPresence.kt'
+_appid = open(f'{rix}/discord_app_id.txt').read().strip() if os.path.exists(f'{rix}/discord_app_id.txt') else ''
+if _appid.isdigit():
+    sub1(dp, 'const val DEFAULT_APPLICATION_ID = "1563812135744839771"', f'const val DEFAULT_APPLICATION_ID = "{_appid}"')
+ap = f'{main}/java/net/kdt/pojavlaunch/aerix/bridge/AerixPreferences.kt'
+s = rd(ap).replace('var discordGameProfileMode by mutableStateOf(true)', 'var discordGameProfileMode by mutableStateOf(false)')
+s = s.replace('p.getBoolean(KEY_DISCORD_GAME_PROFILE_MODE, true)', 'p.getBoolean(KEY_DISCORD_GAME_PROFILE_MODE, false)')
+wr(ap, s)
