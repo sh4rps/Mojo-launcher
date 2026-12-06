@@ -20,7 +20,7 @@ jobs:
         working-directory: vulkansmooth-12111
         run: |
           mkdir -p libs
-          curl -sL -o libs/VulkanMod-fork.jar "https://github.com/sh4rps/Mojo-launcher/releases/download/vulkanmod-compat-1.21.11/VulkanMod-0.6.8%2B1.21.11-phone-compat4fb.jar"
+          curl -sL -o libs/VulkanMod-fork.jar "https://github.com/sh4rps/Mojo-launcher/releases/download/vulkanmod-compat-1.21.11/VulkanMod-0.6.8%2B1.21.11-phone-compat5rp.jar"
           ls -la libs
           gradle --no-daemon build
           ls -la build/libs

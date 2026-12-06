@@ -663,7 +663,9 @@ public class VkCommandEncoder implements CommandEncoder {
 
     @Override
     public void presentTexture(GpuTextureView gpuTexture) {
-        throw new UnsupportedOperationException();
+        // VulkanMod presents the swapchain itself at the end of every frame. Mods such as Replay Mod
+        // call RenderTarget.blitToScreen() to force an extra frame (timeline jumps, loading screen);
+        // throwing here made those clicks crash, so this is a harmless no-op.
     }
 
     protected <T> void executeDrawMultiple(
