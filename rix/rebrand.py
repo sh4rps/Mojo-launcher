@@ -154,3 +154,42 @@ for _n in ['ic_aerix_mark.png', 'aerix_logo.png']:
     shutil.copy(f'{rix}/rix_mark.png', f'{main}/res/drawable-nodpi/{_n}')
 sub1(nav, 'text = "AERIX"', 'text = "RIX"')
 sub1(f'{main}/java/net/kdt/pojavlaunch/aerix/ui/screens/SettingsScreen.kt', 'Built by entitybrian"', 'Built by Robin"')
+
+# ---- 8. About page, Discord "coming soon", own update channel (GitHub release "rixlauncher" of sh4rps/Mojo-launcher) ----
+ss = f'{main}/java/net/kdt/pojavlaunch/aerix/ui/screens/SettingsScreen.kt'
+s = rd(ss)
+s, n = re.subn(r'\n\s*AboutRowCard\(\s*iconRes = R\.drawable\.aerix_img_avatar_entitybrian,.*?\n                    \)\n', '\n', s, count=1, flags=re.S)
+assert n == 1, 'owner card'
+s = s.replace('"https://github.com/entitybrian69-bit/Aerix-launcher")\n                            }\n                            AboutPillButton("Discord", accent) {\n                                PojavNavigator.openDiscord(activity)',
+              '"https://github.com/sh4rps/Mojo-launcher/releases/tag/rixlauncher")\n                            }\n                            AboutPillButton("Discord", accent) {\n                                android.widget.Toast.makeText(activity, "Discord: coming soon", android.widget.Toast.LENGTH_SHORT).show()')
+assert 'Discord: coming soon' in s and 'sh4rps/Mojo-launcher/releases/tag/rixlauncher' in s
+wr(ss, s)
+
+B = f'{main}/java/net/kdt/pojavlaunch/aerix/bridge'
+up = f'{B}/LauncherUpdater.kt'
+sub1(up, 'https://api.github.com/repos/entitybrian69-bit/Aerix-launcher/releases/latest', 'https://api.github.com/repos/sh4rps/Mojo-launcher/releases/tags/rixlauncher')
+s = rd(up).replace('github.com/entitybrian69-bit/Aerix-launcher/releases/latest', 'github.com/sh4rps/Mojo-launcher/releases/tag/rixlauncher')
+s = s.replace('LauncherUpdatePolicy.versionMatchesTag(next.versionName, update.tag)', 'LauncherUpdatePolicy.versionMatchesTag(next.versionName, "${update.version.major}.${update.version.minor}.${update.version.patch}")')
+wr(up, s)
+pol = f'{B}/LauncherUpdatePolicy.kt'
+s = rd(pol)
+s = s.replace('uri.path.startsWith("/entitybrian69-bit/Aerix-launcher/releases/download/")', 'uri.path.startsWith("/sh4rps/Mojo-launcher/releases/download/")')
+s = s.replace('''        require(Regex("^v?\\\\d+\\\\.\\\\d+\\\\.\\\\d+$").matches(tag)) { "Unsupported stable version tag" }
+        val version = LauncherVersion.parse(tag) ?: error("Release has an unsupported version tag")''',
+'''        val notesText = root.get("body")?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val version = Regex("rix-version: (\\\\d+\\\\.\\\\d+\\\\.\\\\d+)").find(notesText)?.groupValues?.get(1)?.let { LauncherVersion.parse(it) } ?: error("Release has no version")''')
+s = s.replace('''        val selected = candidateNames(tag, noRuntime, abi)
+            .asSequence()
+            .mapNotNull { name -> assets.firstOrNull { it.get("name").asString == name } }
+            .firstOrNull()
+            ?: error("This release has no APK for your launcher edition")''', '''        val selected = assets.firstOrNull { it.get("name").asString == "RixLauncher.apk" } ?: error("This release has no APK")''')
+s = s.replace('URI(url).path == "/entitybrian69-bit/Aerix-launcher/releases/download/$tag/', 'URI(url).path == "/sh4rps/Mojo-launcher/releases/download/$tag/')
+wr(pol, s)
+assert 'rix-version' in s and 'RixLauncher.apk' in s and 'sh4rps/Mojo-launcher/releases/download/$tag' in s
+
+# every CI build gets a higher version (2.5.N), which is what the update check compares
+run = min(int(os.environ.get('GITHUB_RUN_NUMBER', '1')), 99)
+vp = f'{src}/version.properties'
+s = rd(vp); print(s)
+wr(vp, re.sub(r'versionName\s*=\s*\d+\.\d+\.\d+', f'versionName=2.5.{run}', s))
+print('rix version 2.5.%d' % run)

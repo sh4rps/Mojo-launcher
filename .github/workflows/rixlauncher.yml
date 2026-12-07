@@ -29,6 +29,7 @@ jobs:
           name: output-aar
           path: src/app_pojavlauncher/libs
       - name: Rebrand as RixLauncher
+        env: { GITHUB_RUN_NUMBER: "${{ github.run_number }}" }
         run: python3 rix/rebrand.py src rix
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14.3" }
@@ -49,4 +50,4 @@ jobs:
           APK=$(ls src/app_pojavlauncher/build/outputs/apk/noruntime/release/*.apk | head -1)
           cp "$APK" RixLauncher.apk; ls -l RixLauncher.apk
           gh release delete rixlauncher -y --cleanup-tag || true
-          gh release create rixlauncher RixLauncher.apk --title "RixLauncher" --notes "RixLauncher: a rebranded build of Aerix Launcher (LGPL-3.0, source: https://github.com/entitybrian69-bit/Aerix-launcher). New name and logo, arm64 only, English+Hindi only, game folder games/RixLauncher in internal storage (needs All files access). Runtimes download on demand. Untested on device. Not affiliated with the Aerix Launcher author."
+          gh release create rixlauncher RixLauncher.apk --title "RixLauncher" --notes "rix-version: 2.5.${{ github.run_number }}. RixLauncher: a rebranded build of Aerix Launcher (LGPL-3.0, source: https://github.com/entitybrian69-bit/Aerix-launcher). New name and logo, arm64 only, English+Hindi only, game folder games/RixLauncher in internal storage (needs All files access). Runtimes download on demand. Untested on device. Not affiliated with the Aerix Launcher author."
