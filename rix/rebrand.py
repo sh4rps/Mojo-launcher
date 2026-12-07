@@ -193,3 +193,11 @@ vp = f'{src}/version.properties'
 s = rd(vp); print(s)
 wr(vp, re.sub(r'versionName\s*=\s*\d+\.\d+\.\d+', f'versionName=2.5.{run}', s))
 print('rix version 2.5.%d' % run)
+
+# ---- 9. remove the old (PREMIUM) dashboard UI and its Old/New switch: always the character-stage Home -------------
+hs = f'{main}/java/net/kdt/pojavlaunch/aerix/ui/screens/HomeScreen.kt'
+sub1(hs, 'if (AerixPreferences.uiStyle == AerixLauncherUiStyle.PREMIUM) {', 'if (false) {')
+sub1(hs, 'private fun AerixUiStyleSwitch(modifier: Modifier = Modifier) {', 'private fun AerixUiStyleSwitch(modifier: Modifier = Modifier) {\n    if (true) return')
+sub1(f'{main}/java/net/kdt/pojavlaunch/aerix/bridge/AerixPreferences.kt', '''        uiStyle = runCatching {
+            AerixLauncherUiStyle.valueOf(p.getString(KEY_UI_STYLE, AerixLauncherUiStyle.CLEAN.name)!!)
+        }.getOrDefault(AerixLauncherUiStyle.CLEAN)''', '        uiStyle = AerixLauncherUiStyle.CLEAN')
