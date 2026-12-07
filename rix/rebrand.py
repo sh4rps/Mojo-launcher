@@ -201,3 +201,141 @@ sub1(hs, 'private fun AerixUiStyleSwitch(modifier: Modifier = Modifier) {', 'pri
 sub1(f'{main}/java/net/kdt/pojavlaunch/aerix/bridge/AerixPreferences.kt', '''        uiStyle = runCatching {
             AerixLauncherUiStyle.valueOf(p.getString(KEY_UI_STYLE, AerixLauncherUiStyle.CLEAN.name)!!)
         }.getOrDefault(AerixLauncherUiStyle.CLEAN)''', '        uiStyle = AerixLauncherUiStyle.CLEAN')
+
+# ---- 10. screen recording: Pause/Resume, no red on-screen "REC" pill, controls live in the in-game menu ----------------
+J = f'{main}/java/net/kdt/pojavlaunch'
+R = f'{J}/recording'
+rs = f'{R}/RecordingState.kt'
+sub1(rs, '    private const val EXTRA_LONG = "long_notice"\n', '    private const val EXTRA_LONG = "long_notice"\n    private const val EXTRA_PAUSED = "paused"\n')
+sub1(rs, '    private val listeners = CopyOnWriteArrayList<() -> Unit>()', '    @Volatile\n    var paused: Boolean = false\n        private set\n\n    private val listeners = CopyOnWriteArrayList<() -> Unit>()')
+sub1(rs, '        phase = next\n        detail = info\n', '        phase = next\n        if (next != Phase.RECORDING) paused = false\n        detail = info\n')
+sub1(rs, '            RecorderUiState.phase.value = next\n', '            RecorderUiState.phase.value = next\n            RecorderUiState.paused.value = paused\n')
+sub1(rs, '            .putExtra(EXTRA_LONG, longNotice)\n', '            .putExtra(EXTRA_LONG, longNotice)\n            .putExtra(EXTRA_PAUSED, paused)\n')
+sub1(rs, '                update(parsed, info, startedAt)\n                val notice', '                update(parsed, info, startedAt)\n                paused = parsed == Phase.RECORDING && intent.getBooleanExtra(EXTRA_PAUSED, false)\n                RecorderUiState.paused.value = paused\n                val notice')
+sub1(rs, '    fun register(context: Context): BroadcastReceiver {', '    fun publishPaused(context: Context, value: Boolean) {\n        paused = value\n        publish(context, phase, detail)\n    }\n\n    fun register(context: Context): BroadcastReceiver {')
+sub1(f'{R}/RecorderUiState.kt', '    val active = mutableStateOf(false)\n', '    val active = mutableStateOf(false)\n    val paused = mutableStateOf(false)\n')
+
+wr(f'{R}/RecordingTimestamps.kt', '''package net.kdt.pojavlaunch.recording
+
+/** Surface frames use a monotonic clock; AAC is fed session-relative PCM timestamps. Pausing removes the paused gap. */
+internal class RecordingTimestamps(private val epochUs: Long) {
+    private var videoBase: Long? = null
+    private var lastVideo = -1L
+    private var lastAudio = -1L
+    private var videoOffset = 0L
+    private var audioOffset = 0L
+    @Volatile private var resumeVideo = false
+    @Volatile private var resumeAudio = false
+    fun beginResume() { resumeVideo = true; resumeAudio = true }
+    fun video(raw: Long): Long {
+        if (videoBase == null) videoBase = if (raw >= epochUs) epochUs else raw
+        val rel = (raw - videoBase!!).coerceAtLeast(0)
+        if (resumeVideo) { videoOffset = (rel - (lastVideo + 33_333)).coerceAtLeast(0); resumeVideo = false }
+        lastVideo = maxOf(lastVideo + 1, rel - videoOffset)
+        return lastVideo
+    }
+    fun audio(relative: Long): Long {
+        if (resumeAudio) { audioOffset = (relative - (lastAudio + 21_333)).coerceAtLeast(0); resumeAudio = false }
+        lastAudio = maxOf(lastAudio + 1, (relative - audioOffset).coerceAtLeast(0))
+        return lastAudio
+    }
+}
+''')
+
+sv = f'{R}/ScreenRecordingService.kt'
+sub1(sv, '        const val STOP = "net.al.aerixlauncher.recorder.STOP"\n', '        const val STOP = "net.al.aerixlauncher.recorder.STOP"\n        const val PAUSE = "net.al.aerixlauncher.recorder.PAUSE"\n        const val RESUME = "net.al.aerixlauncher.recorder.RESUME"\n')
+sub1(sv, '    private var videoEncoder: MediaCodec? = null\n', '    private var videoEncoder: MediaCodec? = null\n    @Volatile private var paused = false\n    @Volatile private var needKey = false\n')
+sub1(sv, '            else -> {\n                worker.post {\n                    if (!active) stopForegroundAndSelf()', '            PAUSE, RESUME -> worker.post { setPaused(action == PAUSE) }\n            else -> {\n                worker.post {\n                    if (!active) stopForegroundAndSelf()')
+sub1(sv, '        RecordingState.publish(this, RecordingState.Phase.STARTING, sessionDetail)\n', '        paused = false\n        needKey = false\n        RecordingState.publish(this, RecordingState.Phase.STARTING, sessionDetail)\n')
+sub1(sv, '                    val pts = timestamps?.video(info.presentationTimeUs) ?: info.presentationTimeUs.coerceAtLeast(0L)\n',
+ '                    val skip = paused || (needKey && !isSync)\n                    if (!skip) needKey = false\n                    val pts = if (skip) 0L else (timestamps?.video(info.presentationTimeUs) ?: info.presentationTimeUs.coerceAtLeast(0L))\n')
+sub1(sv, '                    if (muxerStarted) {\n                        if (muxedVideoFrames > 0 || isSync) {', '                    if (skip) {\n                        // paused (or waiting for the keyframe after resume): frame is dropped\n                    } else if (muxerStarted) {\n                        if (muxedVideoFrames > 0 || isSync) {')
+sub1(sv, '            if (finished) return\n            val pts = timestamps?.audio(', '            if (finished || paused || needKey) return\n            val pts = timestamps?.audio(')
+sub1(sv, '    private fun stopRecording() {', '''    private fun setPaused(p: Boolean) {
+        if (!active || stopping || paused == p) return
+        if (p) {
+            paused = true
+        } else {
+            needKey = true
+            timestamps?.beginResume()
+            runCatching {
+                videoEncoder?.setParameters(android.os.Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+            }
+            paused = false
+        }
+        RecordingState.publishPaused(this, p)
+        updateNotification(if (p) "Recording paused" else "Recording · $sessionDetail")
+    }
+
+    private fun stopRecording() {''')
+
+rc = f'{R}/RecorderController.kt'
+sub1(rc, '        indicator.visibility = if (shouldShow) View.VISIBLE else View.GONE', '        indicator.visibility = View.GONE // no red on-screen REC pill; controls are in the in-game menu')
+sub1(rc, '    fun setControlsDuringRecording(visible: Boolean) {', '''    private fun sendRecorderAction(action: String) {
+        val intent = Intent(activity, ScreenRecordingService::class.java).setAction(action)
+        runCatching { ContextCompat.startForegroundService(activity, intent) }
+    }
+
+    fun pause() = sendRecorderAction(ScreenRecordingService.PAUSE)
+
+    fun resume() = sendRecorderAction(ScreenRecordingService.RESUME)
+
+    fun setControlsDuringRecording(visible: Boolean) {''')
+
+gm = f'{J}/aerix/ui/game/GameMenuScreen.kt'
+sub1(gm, '    fun onScreenRecorder()\n', '    fun onScreenRecorder()\n    fun onRecorderPause(pause: Boolean)\n    fun onRecorderStop()\n')
+sub1(gm, '''                    CompactMenuButton(
+                        label = if (net.kdt.pojavlaunch.recording.RecordingState.isActive()) "Stop recording" else "Screen recorder",
+                        iconRes = R.drawable.aerix_ic_record,
+                        color = palette.tiles[0],
+                        compact = compact,
+                        height = rowHeight,
+                        onClick = { onCloseRequest(); callbacks.onScreenRecorder() }
+                    )''', '''                    if (net.kdt.pojavlaunch.recording.RecorderUiState.active.value) {
+                        val recPaused = net.kdt.pojavlaunch.recording.RecorderUiState.paused.value
+                        CompactMenuButton(
+                            label = if (recPaused) "Resume recording" else "Pause recording",
+                            iconRes = R.drawable.aerix_ic_record,
+                            color = palette.tiles[0],
+                            compact = compact,
+                            height = rowHeight,
+                            onClick = { onCloseRequest(); callbacks.onRecorderPause(!recPaused) }
+                        )
+                        CompactMenuButton(
+                            label = "Stop recording",
+                            iconRes = R.drawable.aerix_ic_record,
+                            color = palette.tiles[1],
+                            compact = compact,
+                            height = rowHeight,
+                            onClick = { onCloseRequest(); callbacks.onRecorderStop() }
+                        )
+                    } else {
+                        CompactMenuButton(
+                            label = "Screen recorder",
+                            iconRes = R.drawable.aerix_ic_record,
+                            color = palette.tiles[0],
+                            compact = compact,
+                            height = rowHeight,
+                            onClick = { onCloseRequest(); callbacks.onScreenRecorder() }
+                        )
+                    }''')
+sub1(f'{J}/aerix/ui/game/GameMenuOverlayView.kt', '        override fun onScreenRecorder() = Unit\n', '        override fun onScreenRecorder() = Unit\n        override fun onRecorderPause(pause: Boolean) = Unit\n        override fun onRecorderStop() = Unit\n')
+sub1(f'{J}/game/GameActivity.java', '''            @Override public void onScreenRecorder() {
+                hideGameMenu();
+                mRecorder.show();
+            }
+''', '''            @Override public void onScreenRecorder() {
+                hideGameMenu();
+                mRecorder.show();
+            }
+
+            @Override public void onRecorderPause(boolean pause) {
+                hideGameMenu();
+                if (pause) mRecorder.pause(); else mRecorder.resume();
+            }
+
+            @Override public void onRecorderStop() {
+                hideGameMenu();
+                mRecorder.stop();
+            }
+''')
