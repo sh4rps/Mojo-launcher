@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "dev.rix.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["SimpleOptionAccessor", "MinecraftClientAccessor", "GameRendererMixin", "MouseMixin", "EntityMixin", "CameraMixin",
+             "DebugHudMixin", "EnvAttrMixin", "OutlineMixin", "FireMixin", "HeldItemMixin", "ItemEntityMixin", "DrawFillMixin", "HitColorMixin", "HitboxColorMixin", "TimePacketMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

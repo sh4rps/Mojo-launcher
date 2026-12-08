@@ -1,0 +1,8 @@
+{
+ "key.rixclient.menu": "Open Rix Client menu",
+ "key.rixclient.zoom": "Zoom",
+ "key.rixclient.freelook": "Free look",
+ "key.rixclient.waypoint": "Add waypoint here",
+  "key.rixclient.hudedit": "Edit HUD layout",
+ "key.category.rixclient.controls": "Rix Client"
+}

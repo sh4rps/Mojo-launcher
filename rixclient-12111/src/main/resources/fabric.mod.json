@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rixclient",
+  "version": "${version}",
+  "name": "Rix Client",
+  "description": "Rix Client for RixLauncher - HUD mods, waypoints, HUD editor. Right Shift opens the menu.",
+  "authors": ["Robin"],
+  "environment": "client",
+  "entrypoints": { "client": ["dev.rix.client.RixClient"] },
+  "mixins": ["rixclient.mixins.json"],
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
+}
