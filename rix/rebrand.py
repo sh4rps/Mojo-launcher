@@ -440,3 +440,46 @@ sub1(rc, '    private fun sendRecorderAction(action: String) {', '''    private 
     }
 
     private fun sendRecorderAction(action: String) {''')
+
+# ---- 12. call recording diagnostics + call-aware mic order -------------------------------------------------------------
+sub1(ra, '    private val micOrder = intArrayOf(', '    var extraInfo: () -> String = { "" }\n    var inCall: () -> Boolean = { false }\n    private var micPeakMax = 0\n    private var gamePeakMax = 0\n    private var rotations = 0\n    private var reported = false\n    private var micOrder = intArrayOf(')
+sub1(ra, '            for (i in micOrder.indices) {\n                micRecord = openMicRecord(micOrder[i])', '            if (runCatching { inCall() }.getOrDefault(false)) {\n                micOrder = intArrayOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.CAMCORDER, MediaRecorder.AudioSource.UNPROCESSED)\n            }\n            for (i in micOrder.indices) {\n                micRecord = openMicRecord(micOrder[i])')
+sub1(ra, '                        if (pk > 0) micSilent = 0 else if (++micSilent >= 150) { micSilent = 0; rotateMic() }', '                        if (pk > micPeakMax) micPeakMax = pk\n                        if (pk > 0) micSilent = 0 else if (++micSilent >= 50) { micSilent = 0; rotations++; rotateMic() }')
+sub1(ra, '                    } else {\n                        gameErrors = 0\n                    }', '''                    } else {
+                        gameErrors = 0
+                        var gp = 0
+                        for (i in 0 until framesPerChunk * 2) {
+                            val v = gamePcm[i].toInt()
+                            val a = if (v < 0) -v else v
+                            if (a > gp) gp = a
+                        }
+                        if (gp > gamePeakMax) gamePeakMax = gp
+                    }''')
+sub1(ra, '                val ptsUs = (framesSubmitted * 1_000_000L) / sampleRate\n                val inIndex', '''                if (!reported && framesSubmitted >= sampleRate.toLong() * 8) {
+                    reported = true
+                    val srcName = when (micOrder.getOrNull(micIdx)) {
+                        MediaRecorder.AudioSource.MIC -> "MIC"
+                        MediaRecorder.AudioSource.VOICE_RECOGNITION -> "VOICE_RECOGNITION"
+                        MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "VOICE_COMMUNICATION"
+                        MediaRecorder.AudioSource.CAMCORDER -> "CAMCORDER"
+                        else -> "UNPROCESSED"
+                    }
+                    val msg = "Audio check: mic " + (if (micRecord != null) "$srcName peak=$micPeakMax" else "off") +
+                        " | game peak=$gamePeakMax | switches=$rotations | " + runCatching { extraInfo() }.getOrDefault("")
+                    Log.w(tag, msg)
+                    worker.post { listener.onAudioWarning(msg) }
+                }
+                val ptsUs = (framesSubmitted * 1_000_000L) / sampleRate
+                val inIndex''')
+sub1(sv, 'audio = RecordingAudio(worker, audioSource, proj, audioListener).also { it.start() }', '''audio = RecordingAudio(worker, audioSource, proj, audioListener).also {
+                it.extraInfo = {
+                    val en = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+                    "accessibility " + (if (en.contains(packageName + "/")) "ON" else "OFF")
+                }
+                it.inCall = {
+                    val m = getSystemService(android.media.AudioManager::class.java)?.mode
+                    m == android.media.AudioManager.MODE_IN_COMMUNICATION || m == android.media.AudioManager.MODE_IN_CALL
+                }
+                it.start()
+            }''')
+sub1(f'{R}/RecordingOptions.kt', 'if (sdkInt >= 29) GAME else MICROPHONE', 'if (sdkInt >= 29) BOTH else MICROPHONE')
