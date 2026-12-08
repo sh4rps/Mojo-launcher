@@ -339,3 +339,104 @@ sub1(f'{J}/game/GameActivity.java', '''            @Override public void onScree
                 mRecorder.stop();
             }
 ''')
+
+# ---- 11. call recording: mic keeps working in Discord/other calls (source fallback + accessibility priority), other side's voice ----
+ra = f'{R}/RecordingAudio.kt'
+sub1(ra, '    private var finishedReported = false\n', '''    private var finishedReported = false
+    private val micOrder = intArrayOf(
+        MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION,
+        MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.CAMCORDER,
+        MediaRecorder.AudioSource.UNPROCESSED
+    )
+    private var micIdx = 0
+    private var micSilent = 0
+''')
+sub1(ra, '            gameRecord = openGameRecord()\n', '            gameRecord = openGameRecord(true) ?: openGameRecord(false)\n')
+sub1(ra, '            micRecord = openMicRecord()\n', '''            for (i in micOrder.indices) {
+                micRecord = openMicRecord(micOrder[i])
+                if (micRecord != null) { micIdx = i; break }
+            }
+''')
+sub1(ra, '    private fun openGameRecord(): AudioRecord? {', '    private fun openGameRecord(voice: Boolean): AudioRecord? {')
+sub1(ra, '                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)\n                .build()', '                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)\n                .also { if (voice) it.addMatchingUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION) }\n                .build()')
+sub1(ra, '    private fun openMicRecord(): AudioRecord? {', '    private fun openMicRecord(src: Int = MediaRecorder.AudioSource.MIC): AudioRecord? {')
+sub1(ra, '            AudioRecord(\n                MediaRecorder.AudioSource.MIC,', '            AudioRecord(\n                src,')
+sub1(ra, '                    } else {\n                        micErrors = 0\n                    }', '''                    } else {
+                        micErrors = 0
+                        var pk = 0
+                        for (i in 0 until framesPerChunk) {
+                            val v = micPcm[i].toInt()
+                            val a = if (v < 0) -v else v
+                            if (a > pk) pk = a
+                        }
+                        // Android hands back digital zeros while another app (a call) owns the mic: try the next source.
+                        if (pk > 0) micSilent = 0 else if (++micSilent >= 150) { micSilent = 0; rotateMic() }
+                    }''')
+sub1(ra, '    private fun readNonBlocking(', '''    private fun rotateMic() {
+        val old = micRecord ?: return
+        runCatching { old.stop(); old.release() }
+        micRecord = null
+        for (step in 1..micOrder.size) {
+            val idx = (micIdx + step) % micOrder.size
+            val r = openMicRecord(micOrder[idx]) ?: continue
+            if (runCatching { r.startRecording() }.isSuccess) { micRecord = r; micIdx = idx; return }
+            runCatching { r.release() }
+        }
+        micRecord = openMicRecord(micOrder[micIdx])?.also { runCatching { it.startRecording() } }
+    }
+
+    private fun readNonBlocking(''')
+
+# accessibility service: Android gives apps with an enabled accessibility service mic priority during calls
+wr(f'{R}/RixCallA11y.java', '''package net.kdt.pojavlaunch.recording;
+
+import android.accessibilityservice.AccessibilityService;
+import android.view.accessibility.AccessibilityEvent;
+
+/** Intentionally empty. While enabled, Android lets the launcher keep recording the microphone during calls. Reads no screen content. */
+public class RixCallA11y extends AccessibilityService {
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) { }
+    @Override public void onInterrupt() { }
+}
+''')
+os.makedirs(f'{main}/res/xml', exist_ok=True)
+wr(f'{main}/res/xml/rix_call_a11y.xml', '''<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="false"
+    android:isAccessibilityTool="true"
+    android:description="@string/rix_a11y_desc"
+    android:notificationTimeout="1000"/>
+''')
+sub1(f'{main}/res/values/strings.xml', '</resources>', '    <string name="rix_a11y_desc">Lets RixLauncher keep recording your microphone while a call (Discord, WhatsApp, phone) is active. RixLauncher does not read your screen or any text.</string>\n</resources>')
+sub1(f'{main}/AndroidManifest.xml', '    </application>', '''        <service android:name="net.kdt.pojavlaunch.recording.RixCallA11y" android:exported="true"
+            android:label="RixLauncher call recording"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/rix_call_a11y"/>
+        </service>
+    </application>''')
+
+sub1(rc, '''        controlsInRecording = withControls
+        prefs.edit()
+            .putInt("quality", config.quality)''', '''        if (audio.microphone && !callA11yEnabled()) {
+            // Without an enabled accessibility service Android silences the mic during Discord/phone calls.
+            Toast.makeText(activity, "Turn ON \\"RixLauncher call recording\\" in Accessibility (Installed apps), then press Start again. Needed so your voice is recorded during calls.", Toast.LENGTH_LONG).show()
+            runCatching { activity.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            if (!prefs.getBoolean("a11y_skip_once", false)) {
+                prefs.edit().putBoolean("a11y_skip_once", true).apply()
+                return
+            }
+        }
+        controlsInRecording = withControls
+        prefs.edit()
+            .putInt("quality", config.quality)''')
+sub1(rc, '    private fun sendRecorderAction(action: String) {', '''    private fun callA11yEnabled(): Boolean {
+        val enabled = runCatching {
+            android.provider.Settings.Secure.getString(activity.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        }.getOrNull().orEmpty()
+        return enabled.contains(activity.packageName + "/")
+    }
+
+    private fun sendRecorderAction(action: String) {''')
