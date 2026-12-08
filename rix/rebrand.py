@@ -17,8 +17,10 @@ p = f'{A}/AerixNavigationRail.kt'; s0 = rd(p)
 s1 = re.sub(r'\n\s*RailIconItem\(R\.drawable\.aerix_ic_group_outlined, stringResource\(R\.string\.aerix_nav_contribution\),.*?onNavigate\(LauncherSection\.CONTRIBUTION\) \}\n', '\n', s0, flags=re.S)
 print('contribution removed' if s1 != s0 else 'WARN contribution not found'); wr(p, s1)
 p = f'{A}/screens/ClientHubScreen.kt'; s0 = rd(p)
-s1 = re.sub(r'\n\s*OwnerCard\(\s*photo = R\.drawable\.client_owner_sahil,.*?modifier = Modifier\.weight\(1f\)\s*\)\n', '\n', s0, count=1, flags=re.S)
-print('aerix client removed' if s1 != s0 else 'WARN aerix client not found'); wr(p, s1)
+s1 = s0.replace('photo = R.drawable.client_owner_sahil,\n                            label = "Aerix client",', 'photo = R.drawable.rix_client_card,\n                            label = "Rix Client",')
+assert s1 != s0, 'client card not found'
+shutil.copy(f'{rix}/rix_mark.png', f'{main}/res/drawable-nodpi/rix_client_card.png')
+print('Rix Client card kept (R logo)'); wr(p, s1)
 p = f'{A}/screens/SettingsScreen.kt'; s0 = rd(p)
 s1 = re.sub(r'\n\s*// Group 5: the Aetherium mod\..*?onClick = \{ AerixNav\.navigate\(LauncherSection\.DISCOVER\) \}\s*\)\s*\}\s*\}\n', '\n', s0, count=1, flags=re.S)
 print('aetherium card removed' if s1 != s0 else 'WARN aetherium card not found'); wr(p, s1)
@@ -483,3 +485,43 @@ sub1(sv, 'audio = RecordingAudio(worker, audioSource, proj, audioListener).also 
                 it.start()
             }''')
 sub1(f'{R}/RecordingOptions.kt', 'if (sdkInt >= 29) GAME else MICROPHONE', 'if (sdkInt >= 29) BOTH else MICROPHONE')
+
+# ---- 13. Rix Client: extra info-HUD items that the launcher can compute itself (speed meter, system resources) -------------
+C = f'{J}/aerix/client'
+cs = f'{C}/AerixClientStore.kt'
+sub1(cs, '    var clockHudEnabled by mutableStateOf(false)\n', '    var clockHudEnabled by mutableStateOf(false)\n    var speedHudEnabled by mutableStateOf(false)\n    var sysHudEnabled by mutableStateOf(false)\n')
+sub1(cs, '        clockHudEnabled = p.getBoolean("clockHudEnabled", false)\n', '        clockHudEnabled = p.getBoolean("clockHudEnabled", false)\n        speedHudEnabled = p.getBoolean("speedHudEnabled", false)\n        sysHudEnabled = p.getBoolean("sysHudEnabled", false)\n')
+sub1(cs, '            putBoolean("clockHudEnabled", clockHudEnabled)\n', '            putBoolean("clockHudEnabled", clockHudEnabled)\n            putBoolean("speedHudEnabled", speedHudEnabled)\n            putBoolean("sysHudEnabled", sysHudEnabled)\n')
+co = f'{C}/AerixClientOverlayView.kt'
+s = rd(co)
+n = s.count('AerixClientStore.coordsHudEnabled ||')
+assert n == 4, n
+s = s.replace('AerixClientStore.coordsHudEnabled ||', 'AerixClientStore.coordsHudEnabled || AerixClientStore.speedHudEnabled || AerixClientStore.sysHudEnabled ||')
+a = '        ClientInformationToggle("Phone clock", AerixClientStore.clockHudEnabled) { AerixClientStore.clockHudEnabled = it }\n'
+assert s.count(a) == 1
+s = s.replace(a, a + '        ClientInformationToggle("Speed meter (blocks/s)", AerixClientStore.speedHudEnabled) { AerixClientStore.speedHudEnabled = it }\n        ClientInformationToggle("System resources (RAM, battery, temperature)", AerixClientStore.sysHudEnabled) { AerixClientStore.sysHudEnabled = it }\n')
+b = '                    if (AerixClientStore.clockHudEnabled) Text("Clock $wallClock", color = Color.White, fontSize = 10.sp)\n'
+assert s.count(b) == 1
+s = s.replace(b, b + '''                    if (AerixClientStore.sysHudEnabled) Text("RAM ${ramMb} MB · Battery ${batteryPct}% · ${"%.0f".format(tempC)}°C", color = Color.White, fontSize = 10.sp)
+                    if (AerixClientStore.speedHudEnabled && telemetry != null) Text("Speed ${"%.1f".format(RixSpeedMeter.update(telemetry.x, telemetry.z, nowMs))} blocks/s", color = Color.White, fontSize = 10.sp)
+''')
+s += '''
+/** Horizontal speed in blocks per second from successive telemetry positions. */
+internal object RixSpeedMeter {
+    private var lastX = 0.0
+    private var lastZ = 0.0
+    private var lastMs = 0L
+    private var shown = 0.0
+    fun update(x: Double, z: Double, nowMs: Long): Double {
+        if (lastMs == 0L || nowMs - lastMs > 3000L) { lastX = x; lastZ = z; lastMs = nowMs; shown = 0.0; return shown }
+        val dt = nowMs - lastMs
+        if (dt >= 250L) {
+            val d = Math.hypot(x - lastX, z - lastZ)
+            shown = if (d > 40.0) 0.0 else d * 1000.0 / dt
+            lastX = x; lastZ = z; lastMs = nowMs
+        }
+        return shown
+    }
+}
+'''
+wr(co, s)
