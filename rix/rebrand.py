@@ -525,3 +525,10 @@ internal object RixSpeedMeter {
 }
 '''
 wr(co, s)
+
+# ---- 14. Rix Client page: downloads the 1.21.11 Fabric mod (+ Fabric API) into the selected instance ---------------------
+shutil.copy(f'{rix}/RixClientScreen.kt', f'{A}/screens/RixClientScreen.kt')
+hub = f'{A}/screens/ClientHubScreen.kt'
+sub1(hub, 'enum class ClientOwnerPage { OWNERS, SAHIL, MX_INSPIRE }', 'enum class ClientOwnerPage { OWNERS, SAHIL, MX_INSPIRE, RIX }')
+sub1(hub, '        ClientOwnerPage.SAHIL -> AerixClientScreen(activity, onBack = back)\n', '        ClientOwnerPage.SAHIL -> AerixClientScreen(activity, onBack = back)\n        ClientOwnerPage.RIX -> RixClientScreen(activity, onBack = back)\n')
+sub1(hub, 'label = "Rix Client",\n                            onClick = { onPageChange(ClientOwnerPage.SAHIL) }', 'label = "Rix Client",\n                            onClick = { onPageChange(ClientOwnerPage.RIX) }')
