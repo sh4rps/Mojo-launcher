@@ -1,0 +1,49 @@
+name: Cloud PC
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: 'Session length in hours (max 5.5)'
+        default: '5'
+jobs:
+  pc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check password secret
+        env: { PW: "${{ secrets.CLOUDPC_PASSWORD }}" }
+        run: |
+          if [ ${#PW} -lt 6 ]; then echo "::error::Add a repository secret CLOUDPC_PASSWORD (6-8 characters)"; exit 1; fi
+      - name: Install desktop
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y xfce4 xfce4-terminal dbus-x11 tigervnc-standalone-server tigervnc-common novnc websockify
+      - name: Start desktop
+        env: { PW: "${{ secrets.CLOUDPC_PASSWORD }}" }
+        run: |
+          mkdir -p ~/.vnc
+          printf '%s' "$PW" | vncpasswd -f > ~/.vnc/passwd
+          chmod 600 ~/.vnc/passwd
+          printf '#!/bin/sh\nunset SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS\nexec dbus-launch startxfce4\n' > ~/.vnc/xstartup
+          chmod +x ~/.vnc/xstartup
+          vncserver :1 -geometry 1600x900 -depth 24 -localhost yes -SecurityTypes VncAuth
+          nohup websockify --web /usr/share/novnc 6080 localhost:5901 > ws.log 2>&1 &
+          sleep 3
+          curl -s -o /dev/null -w "novnc http %{http_code}\n" http://localhost:6080/vnc.html
+      - name: Tunnel
+        run: |
+          curl -sL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared
+          nohup ./cloudflared tunnel --url http://localhost:6080 --no-autoupdate > cf.log 2>&1 &
+          for i in $(seq 1 40); do
+            U=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | head -1)
+            [ -n "$U" ] && break; sleep 2
+          done
+          [ -z "$U" ] && { cat cf.log; echo "::error::Tunnel did not start"; exit 1; }
+          echo "::notice title=CLOUDPC::CLOUDPC_URL $U"
+      - name: Keep running
+        run: |
+          H="${{ github.event.inputs.hours }}"
+          S=$(python3 -c "print(int(min(float('${H:-5}'),5.5)*3600))")
+          echo "Running for $S seconds"
+          sleep "$S"
