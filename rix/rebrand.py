@@ -532,3 +532,196 @@ hub = f'{A}/screens/ClientHubScreen.kt'
 sub1(hub, 'enum class ClientOwnerPage { OWNERS, SAHIL, MX_INSPIRE }', 'enum class ClientOwnerPage { OWNERS, SAHIL, MX_INSPIRE, RIX }')
 sub1(hub, '        ClientOwnerPage.SAHIL -> AerixClientScreen(activity, onBack = back)\n', '        ClientOwnerPage.SAHIL -> AerixClientScreen(activity, onBack = back)\n        ClientOwnerPage.RIX -> RixClientScreen(activity, onBack = back)\n')
 sub1(hub, 'label = "Rix Client",\n                            onClick = { onPageChange(ClientOwnerPage.SAHIL) }', 'label = "Rix Client",\n                            onClick = { onPageChange(ClientOwnerPage.RIX) }')
+
+# ---- 15. recorder engine = Robincord's (voice is recorded there); launcher keeps its panel/menu/state --------------------
+RC = os.path.join(os.path.dirname(rix), 'robincord/app/src/main/java/com/robin/cord')
+RD = f'{J}/../../../com/robin/cord'
+os.makedirs(RD, exist_ok=True)
+for f in ('Recorder.java', 'Out.java'):
+    shutil.copy(f'{RC}/{f}', f'{RD}/{f}')
+# trimmed Cfg: just the settings holder (no app preferences)
+cfgsrc = rd(f'{RC}/Cfg.java')
+cfgsrc = cfgsrc[:cfgsrc.index('    static SharedPreferences sp(')] + '    java.io.File dir;\n    boolean audio() { return mic || internal != 0; }\n}\n'
+cfgsrc = cfgsrc.replace('import android.content.Context;\nimport android.content.SharedPreferences;\nimport org.json.JSONArray;\nimport org.json.JSONObject;\n', '')
+wr(f'{RD}/Cfg.java', cfgsrc)
+op = f'{RD}/Out.java'
+sub1(op, '    boolean media;\n', '    boolean media;\n    java.io.File file;\n')
+sub1(op, '        Out o = new Out(c);\n        o.name = name;\n', '''        Out o = new Out(c);
+        o.name = name;
+        if (cfg.dir != null) {
+            cfg.dir.mkdirs();
+            o.file = new java.io.File(cfg.dir, name);
+            o.uri = Uri.fromFile(o.file);
+            o.pfd = ParcelFileDescriptor.open(o.file, ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE);
+            return o;
+        }
+''')
+sub1(op, '        ContentResolver r = ctx.getContentResolver();\n        try {\n            if (!ok) {', '        if (file != null) { if (!ok) file.delete(); return; }\n        ContentResolver r = ctx.getContentResolver();\n        try {\n            if (!ok) {')
+sub1(op, 'String name = "Robincord_"', 'String name = "RixLauncher_"')
+for f in ('Recorder.java',):
+    s = rd(f'{RD}/{f}').replace('Enable Robincord in Accessibility', 'Turn ON "RixLauncher call recording" in Accessibility').replace('"Robincord"', '"RixLauncher"')
+    wr(f'{RD}/{f}', s)
+wr(f'{RD}/RixBridge.java', '''package com.robin.cord;
+
+import android.content.Context;
+import android.media.projection.MediaProjection;
+import java.io.File;
+
+/** Thin public door to the Robincord recorder engine for the launcher's recording service. */
+public final class RixBridge {
+    private Recorder rec;
+    public String summary = "", report = "", savedName = "";
+    public long savedSize;
+    public final java.util.ArrayList<String> warnings = new java.util.ArrayList<>();
+
+    private static int nearest(int[] a, int v, boolean desc) {
+        int best = 0;
+        for (int i = 0; i < a.length; i++) if (Math.abs(a[i] - v) < Math.abs(a[best] - v)) best = i;
+        return best;
+    }
+
+    public void start(Context c, MediaProjection mp, int height, int fps, int mbps, boolean mic, boolean game, File dir) throws Exception {
+        Cfg g = new Cfg();
+        g.res = nearest(Cfg.RES, height, true); g.fps = nearest(Cfg.FPS, fps, false); g.br = nearest(Cfg.BR, mbps, true);
+        g.codec = 0; g.orient = 0; g.internal = game ? 1 : 0; g.mic = mic; g.micSrc = 0; g.store = 0; g.countdown = 0;
+        g.expVoice = false; g.gainMic = 100; g.gainInt = 100; g.dir = dir;
+        rec = new Recorder(c, g, mp);
+        rec.start();
+        summary = rec.summary; warnings.addAll(rec.warnings);
+    }
+
+    public void pause() { if (rec != null) rec.pause(); }
+    public void resume() { if (rec != null) rec.resume(); }
+
+    /** Finishes the file; returns true when something was saved. */
+    public boolean stop() {
+        if (rec == null) return false;
+        Recorder r = rec; rec = null;
+        Out o = r.stop();
+        report = r.report;
+        if (o == null) return false;
+        savedName = o.name; savedSize = o.size;
+        return true;
+    }
+}
+''')
+# service: Robincord engine replaces the old pipeline when a capture consent exists
+sv = f'{R}/ScreenRecordingService.kt'
+sub1(sv, '        val needsProjection = withControls || audioSource.game\n\n        // Always promote', '        val needsProjection = true\n\n        // Always promote')
+sub1(sv, '                worker.post {\n                    startRecording(', '                worker.post {\n                    startRobin(resultCode, consent, File(instancePath), config = RecordingOptions.Config(quality, fps, width, height, bitrate, encoder), audioSource = audioSource)\n                }\n                if (false) worker.post {\n                    startRecording(')
+sub1(sv, '            PAUSE, RESUME -> worker.post { setPaused(action == PAUSE) }', '            PAUSE, RESUME -> worker.post { robinPause(action == PAUSE) }')
+sub1(sv, '                    if (active) stopRecording() else {', '                    if (robin != null) robinStop() else if (active) stopRecording() else {')
+sub1(sv, '    private fun setPaused(p: Boolean) {', '''    private var robin: com.robin.cord.RixBridge? = null
+    private var robinProj: MediaProjection? = null
+    private var robinPaused = false
+
+    private fun startRobin(resultCode: Int, consent: Intent?, instanceRoot: File, config: RecordingOptions.Config, audioSource: RecordingOptions.AudioSource) {
+        if (robin != null) return
+        sessionDetail = config.label
+        RecordingState.publish(this, RecordingState.Phase.STARTING, sessionDetail)
+        try {
+            val mgr = getSystemService(MediaProjectionManager::class.java)
+            val proj = consent?.let { mgr?.getMediaProjection(resultCode, it) } ?: throw IllegalStateException("Screen capture session could not be created")
+            proj.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() { worker.post { if (robin != null) robinStop() } }
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+            robinProj = proj
+            val b = com.robin.cord.RixBridge()
+            b.start(this, proj, minOf(config.width, config.height), config.fps, (config.bitrate / 1_000_000L).toInt().coerceAtLeast(2), audioSource.microphone, audioSource.game, RecordingPaths.directory(instanceRoot, true))
+            robin = b
+            robinPaused = false
+            active = true
+            RecordingState.publish(this, RecordingState.Phase.RECORDING, "${b.summary}", android.os.SystemClock.elapsedRealtime())
+            for (w in b.warnings) RecordingState.publish(this, RecordingState.Phase.RECORDING, b.summary, notice = w, longNotice = true)
+            updateNotification("Recording · ${b.summary}")
+        } catch (t: Throwable) {
+            Log.e(TAG, "Robin engine failed", t)
+            runCatching { robinProj?.stop() }
+            robinProj = null; robin = null; active = false
+            RecordingState.publish(this, RecordingState.Phase.IDLE, "", notice = "Recording failed: ${t.message}", longNotice = true)
+            stopForegroundAndSelf()
+        }
+    }
+
+    private fun robinPause(p: Boolean) {
+        val b = robin ?: return
+        if (robinPaused == p) return
+        robinPaused = p
+        if (p) b.pause() else b.resume()
+        RecordingState.publishPaused(this, p)
+        updateNotification(if (p) "Recording paused" else "Recording · ${b.summary}")
+    }
+
+    private fun robinStop() {
+        val b = robin ?: return
+        robin = null
+        RecordingState.publish(this, RecordingState.Phase.STOPPING, sessionDetail)
+        val ok = runCatching { b.stop() }.getOrDefault(false)
+        runCatching { robinProj?.stop() }
+        robinProj = null
+        active = false
+        val msg = if (ok) "Saved ${b.savedName}  |  ${b.report}" else "Nothing was recorded"
+        RecordingState.publish(this, RecordingState.Phase.IDLE, "", notice = msg, longNotice = true)
+        stopForegroundAndSelf()
+    }
+
+    private fun setPaused(p: Boolean) {''')
+
+sub1(rc, '        if (current.withControls || current.audioSource.game) {\n            requestCaptureConsent()', '        if (true) {\n            requestCaptureConsent()')
+
+# ---- 16. renderer: "Max refresh rate" becomes a 90 Hz / 120 Hz choice (the launcher asks the panel for that rate) ----------
+dr = f'{J}/utils/DisplayRefreshMode.kt'
+sub1(dr, '''        val current = currentModeOf(display) ?: return null
+        return RefreshModeChoice.choose(modesOf(display), current)''', '''        val current = currentModeOf(display) ?: return null
+        val modes = modesOf(display)
+        val target = runCatching {
+            val p = LauncherPreferences.DEFAULT_PREF
+            if (p?.getBoolean("rixHz120", false) == true) 120 else if (p?.getBoolean("rixHz90", false) == true) 90 else 0
+        }.getOrDefault(0)
+        if (target > 0) {
+            // Same resolution only (a resolution change would resize the GL surface); the slowest mode that still reaches the target.
+            val ok = modes.filter { it.width == current.width && it.height == current.height && it.peakHz + 1f >= target }
+                .sortedWith(compareBy<ScreenMode> { it.peakHz }.thenBy { it.modeId }).firstOrNull()
+            if (ok != null) {
+                return Plan(ok.modeId, current.modeId, ok.width, ok.height, target.toFloat(), current.liveHz, 1)
+            }
+        }
+        return RefreshModeChoice.choose(modes, current)''')
+ss = f'{J}/aerix/ui/screens/SettingsScreen.kt'
+sub1(ss, '''                MiraiSwitchSettingsCard(
+                    position = CardPosition.Middle,
+                    title = activity.getString(R.string.aerix_max_refresh_title),
+                    summary = maxRefreshSummary,
+                    checked = maxRefreshEnabled,
+                    onCheckedChange = { isOn ->
+                        maxRefreshEnabled = isOn
+                        PojavSettingsBridge.writeBoolean(activity, DisplayRefreshMode.PREF_KEY, isOn)
+                    }
+                )''', '''                var hz90 by remember { mutableStateOf(LauncherPreferences.DEFAULT_PREF?.getBoolean("rixHz90", false) ?: false) }
+                var hz120 by remember { mutableStateOf(LauncherPreferences.DEFAULT_PREF?.getBoolean("rixHz120", false) ?: false) }
+                MiraiSwitchSettingsCard(
+                    position = CardPosition.Middle,
+                    title = "Request max refresh rate: 90 Hz",
+                    summary = if (maxRefreshCeilingHz in 1..89) "Your screen tops out at $maxRefreshCeilingHz Hz" else "Ask the display for 90 Hz while the game runs. Now at $maxRefreshActiveHz Hz.",
+                    checked = hz90,
+                    onCheckedChange = { isOn ->
+                        hz90 = isOn
+                        if (isOn) { hz120 = false; PojavSettingsBridge.writeBoolean(activity, "rixHz120", false) }
+                        PojavSettingsBridge.writeBoolean(activity, "rixHz90", isOn)
+                        maxRefreshEnabled = hz90 || hz120
+                        PojavSettingsBridge.writeBoolean(activity, DisplayRefreshMode.PREF_KEY, maxRefreshEnabled)
+                    }
+                )
+                MiraiSwitchSettingsCard(
+                    position = CardPosition.Middle,
+                    title = "Request max refresh rate: 120 Hz",
+                    summary = if (maxRefreshCeilingHz in 1..119) "Your screen tops out at $maxRefreshCeilingHz Hz" else "Ask the display for 120 Hz while the game runs. Now at $maxRefreshActiveHz Hz.",
+                    checked = hz120,
+                    onCheckedChange = { isOn ->
+                        hz120 = isOn
+                        if (isOn) { hz90 = false; PojavSettingsBridge.writeBoolean(activity, "rixHz90", false) }
+                        PojavSettingsBridge.writeBoolean(activity, "rixHz120", isOn)
+                        maxRefreshEnabled = hz90 || hz120
+                        PojavSettingsBridge.writeBoolean(activity, DisplayRefreshMode.PREF_KEY, maxRefreshEnabled)
+                    }
+                )''')
