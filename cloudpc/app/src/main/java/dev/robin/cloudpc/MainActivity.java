@@ -216,10 +216,20 @@ public class MainActivity extends Activity {
         return out[0];
     }
 
+    /** Mobile networks sometimes stall on the first request: retry a few times with longer timeouts. */
     private int http(String method, String path, String body, String[] out) throws Exception {
+        Exception last = null;
+        for (int i = 0; i < 3; i++) {
+            try { return http1(method, path, body, out); }
+            catch (java.io.IOException e) { last = e; try { Thread.sleep(1500); } catch (InterruptedException ignored) { } }
+        }
+        throw new Exception("No answer from GitHub (" + last.getMessage() + "). Check your internet and try again.");
+    }
+
+    private int http1(String method, String path, String body, String[] out) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com" + path).openConnection();
         c.setRequestMethod(method);
-        c.setConnectTimeout(15000); c.setReadTimeout(20000);
+        c.setConnectTimeout(25000); c.setReadTimeout(45000);
         c.setRequestProperty("Authorization", "Bearer " + token.getText().toString().trim());
         c.setRequestProperty("Accept", "application/vnd.github+json");
         c.setRequestProperty("User-Agent", "RobinCloudPC");
