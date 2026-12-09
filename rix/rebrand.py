@@ -725,3 +725,28 @@ sub1(ss, '''                MiraiSwitchSettingsCard(
                         PojavSettingsBridge.writeBoolean(activity, DisplayRefreshMode.PREF_KEY, maxRefreshEnabled)
                     }
                 )''')
+
+# ---- 17. big modpacks / VulkanMod: never start them with a tiny heap (a 904 MB heap with 90 mods freezes in GC) ----------
+gr = f'{J}/utils/jre/GameRunner.java'
+sub1(gr, '        final int requestedMemoryMb = InstanceMemory.effectiveMb(instance.jvmArgs, LauncherPreferences.PREF_RAM_ALLOCATION);',
+'''        int wantMb = InstanceMemory.effectiveMb(instance.jvmArgs, LauncherPreferences.PREF_RAM_ALLOCATION);
+        try {
+            if (InstanceMemory.overrideMb(instance.jvmArgs) <= 0) {
+                final java.io.File[] modJars = new java.io.File(instance.getGameDirectory(), "mods").listFiles(
+                        (d, n) -> n.toLowerCase(java.util.Locale.ROOT).endsWith(".jar"));
+                int heavy = 0;
+                boolean vulkan = false;
+                if (modJars != null) for (java.io.File m : modJars) {
+                    heavy++;
+                    if (m.getName().toLowerCase(java.util.Locale.ROOT).contains("vulkan")) vulkan = true;
+                }
+                final int devMb = net.kdt.pojavlaunch.Tools.getTotalDeviceMemory(activity);
+                final int floorMb = vulkan ? 2048 : (heavy >= 40 ? 1536 : 0);
+                if (floorMb > 0 && wantMb < floorMb && devMb >= 4096) {
+                    Logger.appendToLog("Rix: " + heavy + " mods" + (vulkan ? " incl. VulkanMod" : "")
+                            + " - raising the heap from " + wantMb + " MB to " + floorMb + " MB to stop GC freezes\\n");
+                    wantMb = floorMb;
+                }
+            }
+        } catch (Throwable ignored) { }
+        final int requestedMemoryMb = wantMb;''')
