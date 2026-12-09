@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "snapdragonium",
+  "version": "${version}",
+  "name": "Snapdragonium",
+  "description": "Adaptive FPS / stutter controller for Snapdragon (Adreno) phones. Keeps FPS near 100 by tuning vanilla options. Works beside Sodium and other mods.",
+  "authors": ["Robin"],
+  "environment": "client",
+  "entrypoints": { "client": ["dev.snap.mod.Snapdragonium"] },
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
+}

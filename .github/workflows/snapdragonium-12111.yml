@@ -1,0 +1,32 @@
+name: Snapdragonium 1.21.11 build
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish a GitHub release'
+        default: 'true'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "9.2.0" }
+      - name: Build
+        working-directory: snapdragonium-12111
+        run: |
+          gradle --no-daemon build
+          ls -la build/libs
+      - uses: actions/upload-artifact@v4
+        with: { name: snapdragonium-jar, path: snapdragonium-12111/build/libs/*.jar }
+      - name: Release
+        if: ${{ github.event.inputs.release == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete snapdragonium --cleanup-tag --yes || true
+          gh release create snapdragonium snapdragonium-12111/build/libs/Snapdragonium-*.jar --title "Snapdragonium (1.21.11 Fabric)" --notes "Snapdragonium for Minecraft 1.21.11 Fabric (needs Fabric API). K cycles Off/Balanced/Aggressive. Adaptive quality controller, works beside Sodium. Untested on device."
