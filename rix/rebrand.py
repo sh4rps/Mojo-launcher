@@ -559,7 +559,7 @@ sub1(op, '        Out o = new Out(c);\n        o.name = name;\n', '''        Out
 sub1(op, '        ContentResolver r = ctx.getContentResolver();\n        try {\n            if (!ok) {', '        if (file != null) { if (!ok) file.delete(); return; }\n        ContentResolver r = ctx.getContentResolver();\n        try {\n            if (!ok) {')
 sub1(op, 'String name = "Robincord_"', 'String name = "RixLauncher_"')
 for f in ('Recorder.java',):
-    s = rd(f'{RD}/{f}').replace('Enable Robincord in Accessibility', 'Turn ON "RixLauncher call recording" in Accessibility').replace('"Robincord"', '"RixLauncher"')
+    s = rd(f'{RD}/{f}').replace('Enable Robincord in Accessibility', 'Turn ON RixLauncher call recording in Accessibility').replace('"Robincord"', '"RixLauncher"')
     wr(f'{RD}/{f}', s)
 wr(f'{RD}/RixBridge.java', '''package com.robin.cord;
 
