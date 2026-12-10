@@ -741,7 +741,7 @@ sub1(gr, '        final int requestedMemoryMb = InstanceMemory.effectiveMb(insta
                     if (m.getName().toLowerCase(java.util.Locale.ROOT).contains("vulkan")) vulkan = true;
                 }
                 final int devMb = net.kdt.pojavlaunch.Tools.getTotalDeviceMemory(activity);
-                final int floorMb = vulkan ? 2048 : (heavy >= 40 ? 1536 : 0);
+                final int floorMb = vulkan ? 2048 : (heavy >= 15 ? 1536 : 0);
                 if (floorMb > 0 && wantMb < floorMb && devMb >= 4096) {
                     Logger.appendToLog("Rix: " + heavy + " mods" + (vulkan ? " incl. VulkanMod" : "")
                             + " - raising the heap from " + wantMb + " MB to " + floorMb + " MB to stop GC freezes\\n");
@@ -786,3 +786,8 @@ gv = f'{J}/game/GameView.java'
 sub1(gv, '        mDisplaySurface = surface;', '        mDisplaySurface = surface;\n        net.kdt.pojavlaunch.utils.DisplayRefreshMode.hintSurface(getContext(), surface);')
 ga = f'{J}/game/GameActivity.java'
 sub1(ga, '    private void reportRefreshHz(float activeHz) {\n        if (activeHz <= 0f) return;', '    private boolean mRefreshReported;\n    private void reportRefreshHz(float activeHz) {\n        if (activeHz <= 0f || mRefreshReported) return;\n        mRefreshReported = true;')
+
+
+# ---- 21. no start-up intro animation: the launcher opens straight on the main screen ------------------------------------
+sub1(f'{J}/LauncherActivity.java', '        if (savedInstanceState != null || intent == null) return false;\n        if (!intent.getBooleanExtra(EXTRA_PLAY_INTRO, false)) return false;',
+     '        if (true) return false; // Rix: intro animation removed\n        if (savedInstanceState != null || intent == null) return false;\n        if (!intent.getBooleanExtra(EXTRA_PLAY_INTRO, false)) return false;')
