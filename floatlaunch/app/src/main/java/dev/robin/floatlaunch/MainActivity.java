@@ -208,6 +208,12 @@ public class MainActivity extends Activity {
                 i.putExtra("android.intent.extra.FREEFORM", true);
             }
             startActivity(i, bundle);
+            // the app then turns landscape: ask once more with the same bounds so the window is resized to the rotated screen
+            final Intent again = new Intent(i); again.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            final Bundle b2 = bundle;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                try { startActivity(again, b2); } catch (Throwable ignored) {}
+            }, 2500);
         } catch (Throwable e) {
             Toast.makeText(this, "Failed: " + e, Toast.LENGTH_LONG).show();
         }
