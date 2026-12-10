@@ -791,3 +791,11 @@ sub1(ga, '    private void reportRefreshHz(float activeHz) {\n        if (active
 # ---- 21. no start-up intro animation: the launcher opens straight on the main screen ------------------------------------
 sub1(f'{J}/LauncherActivity.java', '        if (savedInstanceState != null || intent == null) return false;\n        if (!intent.getBooleanExtra(EXTRA_PLAY_INTRO, false)) return false;',
      '        if (true) return false; // Rix: intro animation removed\n        if (savedInstanceState != null || intent == null) return false;\n        if (!intent.getBooleanExtra(EXTRA_PLAY_INTRO, false)) return false;')
+
+
+# ---- 22. declare the app as a Social app (not a game) so OEM game modes leave its refresh rate alone ----------------------
+_t = rd(_mf)
+assert 'android:appCategory=' not in _t
+_t = _t.replace('        android:hasFragileUserData="true"\n', '        android:appCategory="social"\n        android:hasFragileUserData="true"\n', 1)
+assert 'android:appCategory="social"' in _t
+wr(_mf, _t)
