@@ -750,3 +750,10 @@ sub1(gr, '        final int requestedMemoryMb = InstanceMemory.effectiveMb(insta
             }
         } catch (Throwable ignored) { }
         final int requestedMemoryMb = wantMb;''')
+
+# ---- 18. not a "game" for Android: OEM game modes (Xiaomi Game Turbo etc.) cap games at 60 Hz ----------------------------
+_mf = f'{main}/AndroidManifest.xml'
+_t = rd(_mf)
+assert 'android:appCategory="game"' in _t and 'android:isGame="true"' in _t
+_t = _t.replace('        android:appCategory="game"\n', '').replace('        android:isGame="true"\n', '')
+wr(_mf, _t)
