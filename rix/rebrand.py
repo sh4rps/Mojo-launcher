@@ -928,3 +928,44 @@ if os.environ.get('VULKAN_RED') == '1':
                 t2 = re.sub(r'(<string name="aerix_app_label"[^>]*>)[^<]*', r'\1Rix Vulkan', t)
                 if t2 != t: wr(fp, t2)
     print('Rix Vulkan variant prepared')
+
+
+# ---- 25. "Keep system bars + respect notch" switch: the game stays inside the status/navigation bars and the notch ---------------
+tl = f'{J}/Tools.java'
+sub1(tl, '    public static void setInsetsMode(Activity activity, boolean noSystemBars, boolean ignoreNotch) {\n',
+'''    /** Rix: user switch "Keep system bars and respect the notch" (no fullscreen). */
+    public static boolean rixKeepBars(android.content.Context c) {
+        try { return android.preference.PreferenceManager.getDefaultSharedPreferences(c).getBoolean("rixKeepBars", false); }
+        catch (Throwable t) { return false; }
+    }
+
+    public static void setInsetsMode(Activity activity, boolean noSystemBars, boolean ignoreNotch) {
+        if (rixKeepBars(activity)) { noSystemBars = false; ignoreNotch = false; }
+''')
+gaf = f'{J}/game/GameActivity.java'
+t = rd(gaf)
+old = 'view.setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN);'
+assert t.count(old) == 2
+wr(gaf, t.replace(old, 'if (!net.kdt.pojavlaunch.Tools.rixKeepBars(view.getContext())) ' + old))
+sub1(ss, '''                MiraiSwitchSettingsCard(
+                    position = CardPosition.Bottom,
+                    title = stringResource(R.string.mcl_setting_title_ignore_notch),
+                    summary = stringResource(R.string.mcl_setting_subtitle_ignore_notch),
+                    checked = LauncherPreferences.PREF_IGNORE_NOTCH,
+                    onCheckedChange = { PojavSettingsBridge.writeBoolean(activity, "ignoreNotch", it) }
+                )''',
+'''                MiraiSwitchSettingsCard(
+                    position = CardPosition.Middle,
+                    title = stringResource(R.string.mcl_setting_title_ignore_notch),
+                    summary = stringResource(R.string.mcl_setting_subtitle_ignore_notch),
+                    checked = LauncherPreferences.PREF_IGNORE_NOTCH,
+                    onCheckedChange = { PojavSettingsBridge.writeBoolean(activity, "ignoreNotch", it) }
+                )
+                val rixKeepBarsState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(LauncherPreferences.DEFAULT_PREF.getBoolean("rixKeepBars", false)) }
+                MiraiSwitchSettingsCard(
+                    position = CardPosition.Bottom,
+                    title = "Keep system bars + respect notch",
+                    summary = "No fullscreen: the game stays between the status bar and the navigation bar and does not draw under the notch. Applies the next time the game opens.",
+                    checked = rixKeepBarsState.value,
+                    onCheckedChange = { rixKeepBarsState.value = it; PojavSettingsBridge.writeBoolean(activity, "rixKeepBars", it) }
+                )''')
