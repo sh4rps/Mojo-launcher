@@ -27,7 +27,23 @@ public class MainActivity extends Activity {
         "4: Xiaomi freeform options (MiuiMultiWindowUtils) + bounds"
     };
     private int sizePct = 100;
-    private int overscan = 0;
+    private final int[] ov = new int[4];
+    private final SeekBar[] bars = new SeekBar[5];
+    private static final int[] PRESET = {90, 70, 130, 40}; // top, bottom, left, right (px) - starting values, tune by hand
+    private void addSlider(LinearLayout root, final String label, final int idx, int max, int init) {
+        final TextView tv = new TextView(this);
+        tv.setText(label + ": " + init + " px");
+        root.addView(tv);
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(max); sb.setProgress(init);
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b2, int p, boolean u) { ov[idx] = p; tv.setText(label + ": " + p + " px"); }
+            public void onStartTrackingTouch(SeekBar b2) {}
+            public void onStopTrackingTouch(SeekBar b2) {}
+        });
+        bars[idx] = sb;
+        root.addView(sb);
+    }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -52,24 +68,22 @@ public class MainActivity extends Activity {
         sz.setText("Window size: 100% of screen");
         root.addView(sz);
         SeekBar bar = new SeekBar(this);
-        bar.setMax(60); bar.setProgress(60); // 40..100 %
+        bar.setMax(60); bar.setProgress(60); bars[4] = bar; // 40..100 %
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar b2, int p, boolean u) { sizePct = 40 + p; sz.setText("Window size: " + sizePct + "% of screen"); }
             public void onStartTrackingTouch(SeekBar b2) {}
             public void onStopTrackingTouch(SeekBar b2) {}
         });
         root.addView(bar);
-        final TextView os = new TextView(this);
-        os.setText("Extra overscan (fills the gaps): 0 px each side");
-        root.addView(os);
-        SeekBar bar2 = new SeekBar(this);
-        bar2.setMax(300); bar2.setProgress(0);
-        bar2.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar b2, int p, boolean u) { overscan = p; os.setText("Extra overscan (fills the gaps): " + p + " px each side"); }
-            public void onStartTrackingTouch(SeekBar b2) {}
-            public void onStopTrackingTouch(SeekBar b2) {}
-        });
-        root.addView(bar2);
+        addSlider(root, "Extra at top (hides the 3-dot bar)", 0, 300, 0);
+        addSlider(root, "Extra at bottom (hides the gesture line)", 1, 300, 0);
+        addSlider(root, "Extra at left", 2, 300, 0);
+        addSlider(root, "Extra at right", 3, 300, 0);
+        Button preset = new Button(this);
+        preset.setText("Auto-fit preset: Redmi 15 5G (landscape)");
+        preset.setOnClickListener(v -> { sizePct = 100; for (int k = 0; k < 4; k++) { ov[k] = PRESET[k]; bars[k].setProgress(PRESET[k]); } bars[4].setProgress(60);
+            Toast.makeText(this, "Preset set - tap Open", Toast.LENGTH_SHORT).show(); });
+        root.addView(preset);
         Button go = new Button(this);
         go.setText("Open selected app");
         go.setOnClickListener(v -> open());
@@ -116,9 +130,10 @@ public class MainActivity extends Activity {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
         DisplayMetrics dm = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(dm);
-        int w = dm.widthPixels * sizePct / 100, h = dm.heightPixels * sizePct / 100;
-        int l = (dm.widthPixels - w) / 2, tp = (dm.heightPixels - h) / 2;
-        Rect full = new Rect(l - overscan, tp - overscan, l + w + overscan, tp + h + overscan);
+        int sw = Math.max(dm.widthPixels, dm.heightPixels), sh = Math.min(dm.widthPixels, dm.heightPixels); // games run landscape
+        int w = sw * sizePct / 100, h = sh * sizePct / 100;
+        int l = (sw - w) / 2, tp = (sh - h) / 2;
+        Rect full = new Rect(l - ov[2], tp - ov[0], l + w + ov[3], tp + h + ov[1]);
         try {
             ActivityOptions o = null;
             if (method == 3) {
