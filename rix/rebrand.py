@@ -767,3 +767,22 @@ assert n_ == 2, n_
 s_ = s_.replace('                        PojavSettingsBridge.writeBoolean(activity, DisplayRefreshMode.PREF_KEY, maxRefreshEnabled)\n',
   '                        PojavSettingsBridge.writeBoolean(activity, DisplayRefreshMode.PREF_KEY, maxRefreshEnabled)\n                        runCatching { DisplayRefreshMode.applyTo(activity) }\n')
 wr(ss, s_)
+
+# ---- 20. refresh-rate hint on the game surface itself; report the result once instead of on every keyboard/mouse plug ----
+sub1(dr, '    @JvmStatic\n    fun applyTo(activity: Activity?): Boolean', '''    /** Surface-level frame-rate vote (what SurfaceView apps use on Android 11+); the window-level request alone is ignored by some ROMs. */
+    @JvmStatic
+    fun hintSurface(context: Context?, surface: android.view.Surface?) {
+        if (surface == null || context == null || !LauncherPreferences.PREF_MAX_REFRESH_RATE) return
+        val hz = planFor(context)?.requestedHz ?: return
+        runCatching {
+            android.view.Surface::class.java.getMethod("setFrameRate", Float::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                .invoke(surface, hz, 0)
+        }
+    }
+
+    @JvmStatic
+    fun applyTo(activity: Activity?): Boolean''')
+gv = f'{J}/game/GameView.java'
+sub1(gv, '        mDisplaySurface = surface;', '        mDisplaySurface = surface;\n        net.kdt.pojavlaunch.utils.DisplayRefreshMode.hintSurface(getContext(), surface);')
+ga = f'{J}/game/GameActivity.java'
+sub1(ga, '    private void reportRefreshHz(float activeHz) {\n        if (activeHz <= 0f) return;', '    private boolean mRefreshReported;\n    private void reportRefreshHz(float activeHz) {\n        if (activeHz <= 0f || mRefreshReported) return;\n        mRefreshReported = true;')
