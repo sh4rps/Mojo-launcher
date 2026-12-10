@@ -904,3 +904,27 @@ if os.environ.get('ROBINCORD_MERGE') == '1':
     mf = mf[:e] + comps + mf[e:]
     wr(f'{main}/AndroidManifest.xml', mf)
     print('Robincord merged into the launcher APK')
+
+
+# ---- 24. (only when VULKAN_RED=1) separate "Rix Vulkan" launcher: red theme, Vulkan (Zink) as the default renderer, own package ----------
+if os.environ.get('VULKAN_RED') == '1':
+    VID = 'com.robin.rixvulkan'
+    for base, _, files in os.walk(src):
+        if '/.git' in base or '/build' in base: continue
+        for f in files:
+            if f.endswith(('.gradle', '.xml', '.java', '.kt', '.pro', '.properties')):
+                fp = os.path.join(base, f)
+                try: t = rd(fp)
+                except Exception: continue
+                if NEW_ID in t: wr(fp, t.replace(NEW_ID, VID))
+    sub1(f'{A}/../theme/AerixSurface.kt', 'val canvas = Color(0xFF07131D)', 'val canvas = Color(0xFF140708)')
+    sub1(f'{A}/../theme/AerixSurface.kt', 'val accentDefault = Color(0xFF8DEFE0)', 'val accentDefault = Color(0xFFE53935)')
+    sub1(f'{J}/prefs/LauncherPreferences.java', '    public static String defaultRendererId(Context ctx){\n', '    public static String defaultRendererId(Context ctx){\n        if (true) return Renderers.ZINK_RENDERER; // Rix Vulkan: Vulkan (Zink) by default\n')
+    for d in os.listdir(f'{main}/res'):
+        if not d.startswith('values'): continue
+        for f in os.listdir(f'{main}/res/{d}'):
+            if f.endswith('.xml'):
+                fp = f'{main}/res/{d}/{f}'; t = rd(fp)
+                t2 = re.sub(r'(<string name="aerix_app_label"[^>]*>)[^<]*', r'\1Rix Vulkan', t)
+                if t2 != t: wr(fp, t2)
+    print('Rix Vulkan variant prepared')
