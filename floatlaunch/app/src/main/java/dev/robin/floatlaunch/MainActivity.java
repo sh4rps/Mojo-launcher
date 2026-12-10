@@ -23,8 +23,11 @@ public class MainActivity extends Activity {
     private final String[] METHODS = {
         "1: Freeform window, full-screen size (standard)",
         "2: Xiaomi floating window flag + full-screen size",
-        "3: Only full-screen launch bounds"
+        "3: Only full-screen launch bounds",
+        "4: Xiaomi freeform options (MiuiMultiWindowUtils) + bounds"
     };
+    private int sizePct = 100;
+    private int overscan = 0;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -45,6 +48,28 @@ public class MainActivity extends Activity {
             public void onNothingSelected(AdapterView<?> p) {}
         });
         root.addView(sp);
+        final TextView sz = new TextView(this);
+        sz.setText("Window size: 100% of screen");
+        root.addView(sz);
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(60); bar.setProgress(60); // 40..100 %
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b2, int p, boolean u) { sizePct = 40 + p; sz.setText("Window size: " + sizePct + "% of screen"); }
+            public void onStartTrackingTouch(SeekBar b2) {}
+            public void onStopTrackingTouch(SeekBar b2) {}
+        });
+        root.addView(bar);
+        final TextView os = new TextView(this);
+        os.setText("Extra overscan (fills the gaps): 0 px each side");
+        root.addView(os);
+        SeekBar bar2 = new SeekBar(this);
+        bar2.setMax(300); bar2.setProgress(0);
+        bar2.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b2, int p, boolean u) { overscan = p; os.setText("Extra overscan (fills the gaps): " + p + " px each side"); }
+            public void onStartTrackingTouch(SeekBar b2) {}
+            public void onStopTrackingTouch(SeekBar b2) {}
+        });
+        root.addView(bar2);
         Button go = new Button(this);
         go.setText("Open selected app");
         go.setOnClickListener(v -> open());
@@ -91,12 +116,22 @@ public class MainActivity extends Activity {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
         DisplayMetrics dm = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(dm);
-        Rect full = new Rect(0, 0, dm.widthPixels, dm.heightPixels);
+        int w = dm.widthPixels * sizePct / 100, h = dm.heightPixels * sizePct / 100;
+        int l = (dm.widthPixels - w) / 2, tp = (dm.heightPixels - h) / 2;
+        Rect full = new Rect(l - overscan, tp - overscan, l + w + overscan, tp + h + overscan);
         try {
-            ActivityOptions o = ActivityOptions.makeBasic();
+            ActivityOptions o = null;
+            if (method == 3) {
+                try { // Xiaomi's own freeform helper (best effort)
+                    Class<?> c = Class.forName("android.util.MiuiMultiWindowUtils");
+                    o = (ActivityOptions) c.getMethod("getActivityOptions", android.content.Context.class, String.class, boolean.class, boolean.class)
+                            .invoke(null, this, selectedPkg, true, false);
+                } catch (Throwable ignored) {}
+            }
+            if (o == null) o = ActivityOptions.makeBasic();
             o.setLaunchBounds(full);
             Bundle bundle = o.toBundle();
-            if (method == 0 || method == 1) {
+            if (method == 0 || method == 1 || method == 3) {
                 bundle.putInt("android.activity.windowingMode", 5); // WINDOWING_MODE_FREEFORM
             }
             if (method == 1) {
