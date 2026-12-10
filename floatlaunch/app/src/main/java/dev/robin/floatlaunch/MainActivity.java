@@ -186,7 +186,7 @@ public class MainActivity extends Activity {
         else if (force120 != null && force120.isChecked()) { askWrite(); return; }
         Intent i = getPackageManager().getLaunchIntentForPackage(selectedPkg);
         if (i == null) { Toast.makeText(this, "Cannot open this app", Toast.LENGTH_SHORT).show(); return; }
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); // no MULTIPLE_TASK: a running game is brought back, not restarted
         DisplayMetrics dm = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(dm);
         int sw = Math.max(dm.widthPixels, dm.heightPixels), sh = Math.min(dm.widthPixels, dm.heightPixels); // games run landscape
@@ -215,12 +215,6 @@ public class MainActivity extends Activity {
                 i.putExtra("android.intent.extra.FREEFORM", true);
             }
             startActivity(i, bundle);
-            // the app then turns landscape: ask once more with the same bounds so the window is resized to the rotated screen
-            final Intent again = new Intent(i); again.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            final Bundle b2 = bundle;
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                try { startActivity(again, b2); } catch (Throwable ignored) {}
-            }, 2500);
         } catch (Throwable e) {
             Toast.makeText(this, "Failed: " + e, Toast.LENGTH_LONG).show();
         }
