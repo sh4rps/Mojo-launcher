@@ -26,6 +26,44 @@ public class MainActivity extends Activity {
         "3: Only full-screen launch bounds",
         "4: Xiaomi freeform options (MiuiMultiWindowUtils) + bounds"
     };
+    private CheckBox force120;
+    private static final String[] HZ_KEYS = {"min_refresh_rate", "peak_refresh_rate", "user_refresh_rate"};
+    private boolean canWrite() { return android.provider.Settings.System.canWrite(this); }
+    private void askWrite() {
+        try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))); } catch (Throwable ignored) {}
+    }
+    /** Writes the refresh-rate system settings (what Xiaomi's Adaptive/Custom setting stores). */
+    private boolean setHz(int hz) {
+        if (!canWrite()) { Toast.makeText(this, "Allow 'Modify system settings' for Float Launch, then try again", Toast.LENGTH_LONG).show(); askWrite(); return false; }
+        android.content.SharedPreferences sp = getSharedPreferences("fl", MODE_PRIVATE);
+        android.content.ContentResolver cr = getContentResolver();
+        StringBuilder res = new StringBuilder();
+        for (String k : HZ_KEYS) {
+            try {
+                if (!sp.contains("old_" + k)) sp.edit().putFloat("old_" + k, android.provider.Settings.System.getFloat(cr, k, -1f)).apply();
+                if (k.equals("user_refresh_rate")) android.provider.Settings.System.putInt(cr, k, hz);
+                else android.provider.Settings.System.putFloat(cr, k, hz);
+                res.append(k).append("=").append(hz).append(" ");
+            } catch (Throwable e) { res.append(k).append(" failed; "); }
+        }
+        Toast.makeText(this, res.toString(), Toast.LENGTH_LONG).show();
+        return true;
+    }
+    private void restoreHz() {
+        if (!canWrite()) { askWrite(); return; }
+        android.content.SharedPreferences sp = getSharedPreferences("fl", MODE_PRIVATE);
+        android.content.ContentResolver cr = getContentResolver();
+        for (String k : HZ_KEYS) {
+            try {
+                float o = sp.getFloat("old_" + k, -1f);
+                if (o < 0) android.provider.Settings.System.putString(cr, k, null);
+                else if (k.equals("user_refresh_rate")) android.provider.Settings.System.putInt(cr, k, (int) o);
+                else android.provider.Settings.System.putFloat(cr, k, o);
+                sp.edit().remove("old_" + k).apply();
+            } catch (Throwable ignored) {}
+        }
+        Toast.makeText(this, "Refresh rate settings restored", Toast.LENGTH_SHORT).show();
+    }
     private int sizePct = 100;
     private final int[] ov = new int[4];
     private final SeekBar[] bars = new SeekBar[5];
@@ -84,6 +122,18 @@ public class MainActivity extends Activity {
         preset.setOnClickListener(v -> { sizePct = 100; for (int k = 0; k < 4; k++) { ov[k] = PRESET[k]; bars[k].setProgress(PRESET[k]); } bars[4].setProgress(60);
             Toast.makeText(this, "Preset set - tap Open", Toast.LENGTH_SHORT).show(); });
         root.addView(preset);
+        force120 = new CheckBox(this);
+        force120.setText("Force 120 Hz before opening the app");
+        force120.setChecked(true);
+        root.addView(force120);
+        Button hzNow = new Button(this);
+        hzNow.setText("Set 120 Hz as phone default now");
+        hzNow.setOnClickListener(v -> setHz(120));
+        root.addView(hzNow);
+        Button hzBack = new Button(this);
+        hzBack.setText("Restore previous refresh rate settings");
+        hzBack.setOnClickListener(v -> restoreHz());
+        root.addView(hzBack);
         Button go = new Button(this);
         go.setText("Open selected app");
         go.setOnClickListener(v -> open());
@@ -125,6 +175,8 @@ public class MainActivity extends Activity {
 
     private void open() {
         if (selectedPkg == null) { Toast.makeText(this, "Select an app first", Toast.LENGTH_SHORT).show(); return; }
+        if (force120 != null && force120.isChecked() && canWrite()) setHz(120);
+        else if (force120 != null && force120.isChecked()) { askWrite(); return; }
         Intent i = getPackageManager().getLaunchIntentForPackage(selectedPkg);
         if (i == null) { Toast.makeText(this, "Cannot open this app", Toast.LENGTH_SHORT).show(); return; }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
