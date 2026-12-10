@@ -141,8 +141,9 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         status.setText("Selected: none");
         root.addView(status);
-        ListView list = new ListView(this);
-        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        root.addView(list, new LinearLayout.LayoutParams(-1, -2));
 
         PackageManager pm = getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -161,16 +162,22 @@ public class MainActivity extends Activity {
         });
         List<String> names = new ArrayList<>();
         for (String[] a : apps) names.add(a[0] + "\n" + a[1]);
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names));
-        list.setOnItemClickListener((p, v, i, id) -> {
-            selectedPkg = apps.get(i)[1];
-            status.setText("Selected: " + apps.get(i)[0]);
-        });
+        for (int k = 0; k < apps.size(); k++) {
+            final int idx = k;
+            TextView row = new TextView(this);
+            row.setText(names.get(k));
+            row.setTextSize(16);
+            row.setPadding(16, 24, 16, 24);
+            row.setOnClickListener(v -> { selectedPkg = apps.get(idx)[1]; status.setText("Selected: " + apps.get(idx)[0]); });
+            list.addView(row);
+        }
         if (!apps.isEmpty() && apps.get(0)[0].toLowerCase().contains("rix")) {
             selectedPkg = apps.get(0)[1];
             status.setText("Selected: " + apps.get(0)[0]);
         }
-        setContentView(root);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(root);
+        setContentView(scroll);
     }
 
     private void open() {
