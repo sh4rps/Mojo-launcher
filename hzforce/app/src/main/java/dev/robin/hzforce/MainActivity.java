@@ -17,6 +17,7 @@ import java.util.*;
 public class MainActivity extends Activity {
     private static final String[] KEYS = {"min_refresh_rate", "peak_refresh_rate", "user_refresh_rate"};
     private String pkg;
+    private String lastResult = "";
     private TextView status, info;
 
     @Override protected void onCreate(Bundle b) {
@@ -75,7 +76,7 @@ public class MainActivity extends Activity {
         ContentResolver cr = getContentResolver();
         info.setText((Settings.System.canWrite(this) ? "Permission: OK" : "Permission: missing (tap a button to grant 'Modify system settings')")
             + "\nNow: min " + Settings.System.getFloat(cr, KEYS[0], -1f) + ", peak " + Settings.System.getFloat(cr, KEYS[1], -1f)
-            + ", user " + Settings.System.getInt(cr, KEYS[2], -1));
+            + ", user " + Settings.System.getInt(cr, KEYS[2], -1) + lastResult);
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
@@ -88,12 +89,15 @@ public class MainActivity extends Activity {
         }
         SharedPreferences sp = getSharedPreferences("hz", MODE_PRIVATE);
         ContentResolver cr = getContentResolver();
+        StringBuilder rs = new StringBuilder("\nResult: ");
         for (String k : KEYS) {
             try {
                 if (!sp.contains("old_" + k)) sp.edit().putFloat("old_" + k, Settings.System.getFloat(cr, k, -1f)).apply();
                 if (k.equals("user_refresh_rate")) Settings.System.putInt(cr, k, hz); else Settings.System.putFloat(cr, k, hz);
-            } catch (Throwable e) { toast(k + " failed: " + e); }
+                rs.append(k).append(" OK; ");
+            } catch (Throwable e) { rs.append(k).append(" BLOCKED by Android; "); }
         }
+        lastResult = rs.toString();
         refreshInfo();
         return true;
     }
