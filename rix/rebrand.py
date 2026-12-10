@@ -757,3 +757,13 @@ _t = rd(_mf)
 assert 'android:appCategory="game"' in _t and 'android:isGame="true"' in _t
 _t = _t.replace('        android:appCategory="game"\n', '').replace('        android:isGame="true"\n', '')
 wr(_mf, _t)
+
+# ---- 19. the 90/120 Hz request also applies to the launcher screens themselves (it was only applied inside the game) -------
+la = f'{J}/LauncherActivity.java'
+sub1(la, '    protected void onResume() {\n        super.onResume();', '    protected void onResume() {\n        super.onResume();\n        try { net.kdt.pojavlaunch.utils.DisplayRefreshMode.applyTo(this); } catch (Throwable ignored) { }')
+s_ = rd(ss)
+n_ = s_.count('                        PojavSettingsBridge.writeBoolean(activity, DisplayRefreshMode.PREF_KEY, maxRefreshEnabled)\n')
+assert n_ == 2, n_
+s_ = s_.replace('                        PojavSettingsBridge.writeBoolean(activity, DisplayRefreshMode.PREF_KEY, maxRefreshEnabled)\n',
+  '                        PojavSettingsBridge.writeBoolean(activity, DisplayRefreshMode.PREF_KEY, maxRefreshEnabled)\n                        runCatching { DisplayRefreshMode.applyTo(activity) }\n')
+wr(ss, s_)
