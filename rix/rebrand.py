@@ -799,3 +799,108 @@ assert 'android:appCategory=' not in _t
 _t = _t.replace('        android:hasFragileUserData="true"\n', '        android:appCategory="social"\n        android:hasFragileUserData="true"\n', 1)
 assert 'android:appCategory="social"' in _t
 wr(_mf, _t)
+
+
+# ---- 23. (only when ROBINCORD_MERGE=1) the whole Robincord app lives inside this APK: id com.robin.cord, own icon entry, Play button ----
+if os.environ.get('ROBINCORD_MERGE') == '1':
+    root_repo = os.path.dirname(rix)
+    RCM = f'{root_repo}/robincord/app/src/main'
+    # 23a. application id + Robincord's signing key (so it updates an installed Robincord)
+    for base, _, files in os.walk(src):
+        if '/.git' in base or '/build' in base: continue
+        for f in files:
+            if f.endswith(('.gradle', '.xml', '.java', '.kt', '.pro', '.properties')):
+                fp = os.path.join(base, f)
+                try: t = rd(fp)
+                except Exception: continue
+                if NEW_ID in t: wr(fp, t.replace(NEW_ID, 'com.robin.cord'))
+    shutil.copy(f'{root_repo}/v2/robin.jks', f'{app}/robin.jks')
+    gg = rd(f'{app}/build.gradle')
+    gg = gg.replace('storeFile file("rix.jks")', 'storeFile file("robin.jks")').replace('storePassword "rixlauncher123"', 'storePassword "mojogames"').replace('keyAlias "rix"', 'keyAlias "mojo"').replace('keyPassword "rixlauncher123"', 'keyPassword "mojogames"')
+    assert 'robin.jks' in gg
+    wr(f'{app}/build.gradle', gg)
+    # 23b. Robincord's classes (own package, so they never clash with the recorder engine copy above)
+    CA = f'{main}/java/com/robin/cordapp'
+    os.makedirs(CA, exist_ok=True)
+    for f in os.listdir(f'{RCM}/java/com/robin/cord'):
+        t = rd(f'{RCM}/java/com/robin/cord/{f}').replace('package com.robin.cord;', 'package com.robin.cordapp;')
+        t = t.replace('R.drawable.ic_stat', 'net.kdt.pojavlaunch.R.drawable.rc_ic_stat')
+        wr(f'{CA}/{f}', t)
+    # resources
+    os.makedirs(f'{main}/res/xml', exist_ok=True)
+    shutil.copy(f'{RCM}/res/drawable/ic_stat.xml', f'{main}/res/drawable/rc_ic_stat.xml')
+    wr(f'{main}/res/xml/rc_a11y.xml', rd(f'{RCM}/res/xml/a11y.xml').replace('@string/a11y_desc', '@string/rc_a11y_desc'))
+    wr(f'{main}/res/values/rc_values.xml', '''<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rc_bg">#0D0D10</color>
+    <string name="rc_a11y_desc">Lets Robincord keep recording your microphone while a call (Discord, WhatsApp, phone) is active. Robincord does not read your screen or any text.</string>
+    <style name="RcTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/rc_bg</item>
+        <item name="android:colorAccent">#E53935</item>
+        <item name="android:colorControlActivated">#E53935</item>
+        <item name="android:statusBarColor">#0D0D10</item>
+        <item name="android:navigationBarColor">#0D0D10</item>
+    </style>
+</resources>
+''')
+    # Play button on the Robincord home screen
+    mp = f'{CA}/MainActivity.java'
+    sub1(mp, '        root.addView(tv("Screen recorder with game sound + mic", 13, DIM, false));\n',
+'''        root.addView(tv("Screen recorder with game sound + mic", 13, DIM, false));
+        Button play = btn("\u25B6  PLAY MINECRAFT", 0xFF2E7D32);
+        play.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            try { startActivity(new Intent().setClassName(getPackageName(), "net.kdt.pojavlaunch.TestStorageActivity")); }
+            catch (Throwable e) { Toast.makeText(MainActivity.this, "Cannot open the launcher: " + e, Toast.LENGTH_LONG).show(); }
+        } });
+        root.addView(play, lp(-1, 56, 0, 14, 0, 0));
+''')
+    # manifest: Robincord becomes the app icon; the launcher is opened from its Play button
+    mf = rd(f'{main}/AndroidManifest.xml')
+    i0 = mf.index('net.kdt.pojavlaunch.TestStorageActivity')
+    j0 = mf.index('<category android:name="android.intent.category.LAUNCHER" />', i0)
+    mf = mf[:j0] + mf[j0 + len('<category android:name="android.intent.category.LAUNCHER" />'):]
+    mf = re.sub(r'(<application[^>]*?)android:label="[^"]*"', r'\1android:label="Robincord"', mf, count=1, flags=re.S)
+    perms = '''<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions"/>
+    '''
+    k = mf.index('<application')
+    mf = mf[:k] + perms + mf[k:]
+    comps = '''
+        <activity android:name="com.robin.cordapp.MainActivity" android:exported="true" android:theme="@style/RcTheme"
+            android:label="Robincord"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustPan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <service android:name="com.robin.cordapp.RobinA11y" android:exported="true" android:label="Robincord call recording"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/rc_a11y"/>
+        </service>
+        <service android:name="com.robin.cordapp.GuardService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keeps the call-recording accessibility service alive and tells you if Android turns it off"/>
+        </service>
+        <receiver android:name="com.robin.cordapp.BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <service android:name="com.robin.cordapp.RecService" android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone"/>
+    '''
+    e = mf.rindex('</application>')
+    mf = mf[:e] + comps + mf[e:]
+    wr(f'{main}/AndroidManifest.xml', mf)
+    print('Robincord merged into the launcher APK')
