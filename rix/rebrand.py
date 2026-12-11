@@ -940,7 +940,11 @@ sub1(tl, '    public static void setInsetsMode(Activity activity, boolean noSyst
     }
 
     public static void setInsetsMode(Activity activity, boolean noSystemBars, boolean ignoreNotch) {
-        if (rixKeepBars(activity)) { noSystemBars = false; ignoreNotch = false; }
+        if (rixKeepBars(activity)) setInsetsModeRix(activity, false, false);
+        else setInsetsModeRix(activity, noSystemBars, ignoreNotch);
+    }
+
+    private static void setInsetsModeRix(Activity activity, boolean noSystemBars, boolean ignoreNotch) {
 ''')
 gaf = f'{J}/game/GameActivity.java'
 t = rd(gaf)
