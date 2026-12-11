@@ -1,0 +1,23 @@
+name: Build Wifi Connect app
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build
+        working-directory: wificonnect
+        run: gradle --no-daemon assembleRelease
+      - name: Release
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          cp wificonnect/app/build/outputs/apk/release/app-release.apk WifiConnect.apk
+          gh release delete wificonnect -y --cleanup-tag || true
+          gh release create wificonnect WifiConnect.apk --title "Wifi Connect" --notes "Saves Wifi networks and connects to them in one tap, plus an on-device data-usage limit. Untested on a device."
