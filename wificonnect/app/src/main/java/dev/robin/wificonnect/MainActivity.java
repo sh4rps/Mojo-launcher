@@ -16,7 +16,6 @@ import android.net.Network;
 import android.os.Build;
 import android.os.Bundle;
 import android.widget.*;
-import androidx.core.app.ActivityCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.*;
@@ -42,7 +41,7 @@ public class MainActivity extends Activity {
         root.addView(sub("Save a network once, then connect to it in one tap."));
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 1);
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 1);
         }
 
         LinearLayout addRow = new LinearLayout(this);
