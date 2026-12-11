@@ -973,3 +973,8 @@ sub1(ss, '''                MiraiSwitchSettingsCard(
                     checked = rixKeepBarsState.value,
                     onCheckedChange = { rixKeepBarsState.value = it; PojavSettingsBridge.writeBoolean(activity, "rixKeepBars", it) }
                 )''')
+
+
+# ---- 26. RixLauncher: default renderer is Vulkan (Zink), not OpenGL (LTW) -------------------------------------------------
+sub1(f'{J}/prefs/LauncherPreferences.java', '    public static String defaultRendererId(Context ctx){\n',
+     '    public static String defaultRendererId(Context ctx){\n        if (net.kdt.pojavlaunch.game.renderer.RendererDefaults.isBundled(Renderers.ZINK_RENDERER)) return Renderers.ZINK_RENDERER; // Rix: Vulkan by default\n')
