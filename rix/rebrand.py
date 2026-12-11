@@ -975,6 +975,95 @@ sub1(ss, '''                MiraiSwitchSettingsCard(
                 )''')
 
 
-# ---- 26. RixLauncher: default renderer is Vulkan (Zink), not OpenGL (LTW) -------------------------------------------------
-sub1(f'{J}/prefs/LauncherPreferences.java', '    public static String defaultRendererId(Context ctx){\n',
-     '    public static String defaultRendererId(Context ctx){\n        if (net.kdt.pojavlaunch.game.renderer.RendererDefaults.isBundled(Renderers.ZINK_RENDERER)) return Renderers.ZINK_RENDERER; // Rix: Vulkan by default\n')
+
+
+# ---- 27. RixLauncher: "Permissions" settings tab with its own icon, one-tap opener for every Xiaomi/Android permission ----
+wr(f'{main}/res/drawable/rix_ic_permissions.xml', '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960">
+  <path android:pathData="M480,880Q339,842 249.5,719T160,440v-240l320,-120 320,120v240q0,163 -89.5,286T480,880ZM480,796Q602,756 681,648T760,440v-186l-280,-105 -280,105v186q0,124 79,232T480,796ZM480,620q25,0 42.5,-17.5T540,560q0,-25 -17.5,-42.5T480,500q-25,0 -42.5,17.5T420,560q0,25 17.5,42.5T480,620ZM360,460h240v-60q0,-50 -35,-85T480,280q-50,0 -85,35T360,400v60Z" android:fillColor="#1f1f1f"/>
+</vector>''')
+sub1(ss, 'SettingTabItem(AerixNav.TAB_ABOUT, R.drawable.aerix_ic_info_outlined, "About")',
+     'SettingTabItem(AerixNav.TAB_ABOUT, R.drawable.aerix_ic_info_outlined, "About"),\n    SettingTabItem("rix_permissions", R.drawable.rix_ic_permissions, "Permissions")')
+sub1(ss, '                AerixNav.TAB_ABOUT -> AboutInfoTabContent(activity)',
+     '                AerixNav.TAB_ABOUT -> AboutInfoTabContent(activity)\n                "rix_permissions" -> RixPermissionsTabContent(activity)')
+sub1(ss, 'private fun AboutInfoTabContent(activity: FragmentActivity) {',
+'''@Composable
+private fun RixPermissionsTabContent(activity: FragmentActivity) {
+    val ctx = activity
+    val pkg = ctx.packageName
+    data class Perm(val title: String, val subtitle: String, val action: () -> Unit)
+    val items = remember {
+        listOf(
+            Perm("App info", "Android's own permission list for RixLauncher (storage, microphone, notifications, etc.)") {
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")))
+            },
+            Perm("Autostart", "Xiaomi: let RixLauncher start in the background (needed for recording / cloud features to keep running)") {
+                try { ctx.startActivity(android.content.Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")) }
+                catch (e: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) }
+            },
+            Perm("Other permissions", "Xiaomi's own permission manager: display pop-up windows, show on lock screen, show floating window, etc.") {
+                try {
+                    val i = android.content.Intent("miui.intent.action.APP_PERM_EDITOR")
+                    i.setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                    i.putExtra("extra_pkgname", pkg)
+                    ctx.startActivity(i)
+                } catch (e: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) }
+            },
+            Perm("Battery saver", "Set RixLauncher to \"No restrictions\" so Xiaomi does not freeze it in the background") {
+                try { ctx.startActivity(android.content.Intent().setClassName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity").putExtra("package_name", pkg).putExtra("package_label", "RixLauncher")) }
+                catch (e: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) }
+            },
+            Perm("Display over other apps", "Needed for the in-game overlay / floating controls") {
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$pkg")))
+            },
+            Perm("Modify system settings", "Needed for the refresh-rate tools") {
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:$pkg")))
+            },
+            Perm("Notifications", "So RixLauncher can show download / crash notifications") {
+                if (android.os.Build.VERSION.SDK_INT >= 33) ActivityCompat.requestPermissions(activity, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9001)
+                else ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")))
+            },
+            Perm("Storage / files", "Needed to read and write instances, mods and worlds") {
+                try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:$pkg"))) }
+                catch (e: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) }
+            }
+        )
+    }
+    val accent = AerixThemeManager.currentAccent()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = AerixSpacing.xs, vertical = AerixSpacing.xxs),
+        contentPadding = PaddingValues(bottom = AerixSpacing.xxl),
+        verticalArrangement = Arrangement.spacedBy(AerixSpacing.sm)
+    ) {
+        item {
+            Text("Permissions", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Android does not let one normal app silently flip on another app's permissions. What this screen CAN do is open every relevant Android and Xiaomi (MIUI/HyperOS) permission page for RixLauncher in one tap each, so you can turn them all on quickly instead of hunting through Settings.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        item {
+            AerixPrimaryButton("Open every permission page, one after another", null, { items.forEach { it.action() } })
+        }
+        items(items) { p ->
+            Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(p.title, style = MaterialTheme.typography.titleSmall)
+                        Text(p.subtitle, style = MaterialTheme.typography.bodySmall)
+                    }
+                    AerixPrimaryButton("Open", null, p.action)
+                }
+            }
+        }
+    }
+}
+
+private fun AboutInfoTabContent(activity: FragmentActivity) {''')
+
+
+# ---- 28. Permissions tab plumbing: ActivityCompat import + Xiaomi package visibility ---------------------------------------
+sub1(ss, 'import androidx.compose.ui.Alignment', 'import androidx.compose.ui.Alignment\nimport androidx.core.app.ActivityCompat')
+mff = f'{main}/AndroidManifest.xml'
+sub1(mff, '<package android:name="net.kdt.pojavlaunch.ffmpeg"/>',
+     '<package android:name="net.kdt.pojavlaunch.ffmpeg"/>\n        <package android:name="com.miui.securitycenter"/>\n        <package android:name="com.miui.powerkeeper"/>')
