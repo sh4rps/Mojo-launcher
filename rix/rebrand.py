@@ -1046,7 +1046,8 @@ private fun RixPermissionsTabContent(activity: FragmentActivity) {
         item {
             AerixPrimaryButton("Open every permission page, one after another", null, { permItems.forEach { it.action() } })
         }
-        items(permItems) { p ->
+        items(permItems.size, key = { "rixperm_${permItems[it].title}" }) { idx ->
+            val p = permItems[idx]
             Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
