@@ -1009,7 +1009,7 @@ private fun RixPermissionsTabContent(activity: FragmentActivity) {
                     ctx.startActivity(i)
                 } catch (e: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) }
             },
-            Perm("Battery saver", "Set RixLauncher to \"No restrictions\" so Xiaomi does not freeze it in the background") {
+            Perm("Battery saver", "Set RixLauncher to No restrictions so Xiaomi does not freeze it in the background") {
                 try { ctx.startActivity(android.content.Intent().setClassName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity").putExtra("package_name", pkg).putExtra("package_label", "RixLauncher")) }
                 catch (e: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) }
             },
