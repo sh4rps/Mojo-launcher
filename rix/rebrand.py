@@ -1070,3 +1070,21 @@ sub1(ss, 'import androidx.compose.ui.Alignment', 'import androidx.compose.ui.Ali
 mff = f'{main}/AndroidManifest.xml'
 sub1(mff, '<package android:name="net.kdt.pojavlaunch.ffmpeg"/>',
      '<package android:name="net.kdt.pojavlaunch.ffmpeg"/>\n        <package android:name="com.miui.securitycenter"/>\n        <package android:name="com.miui.powerkeeper"/>')
+
+
+# ---- 29. (only when MJLAUNCHER2=1) "MjLauncher2": same launcher, own package id + label, installs alongside RixLauncher ----
+if os.environ.get('MJLAUNCHER2') == '1':
+    MID = 'dev.robin.mjlauncher2'
+    for base, _, files in os.walk(src):
+        if '/.git' in base or '/build' in base: continue
+        for f in files:
+            if f.endswith(('.gradle', '.xml', '.java', '.kt', '.pro', '.properties')):
+                fp = os.path.join(base, f)
+                try: t = rd(fp)
+                except Exception: continue
+                if NEW_ID in t: wr(fp, t.replace(NEW_ID, MID))
+    gg2 = rd(f'{app}/build.gradle')
+    gg2 = re.sub(r'resValue "string", "aerix_app_label", "RixLauncher[^"]*"', 'resValue "string", "aerix_app_label", "MjLauncher2"', gg2)
+    wr(f'{app}/build.gradle', gg2)
+    assert 'MjLauncher2' in gg2
+    print('MjLauncher2 variant prepared (own package id + label, non-game category)')
