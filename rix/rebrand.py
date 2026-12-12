@@ -986,21 +986,23 @@ sub1(ss, 'SettingTabItem(AerixNav.TAB_ABOUT, R.drawable.aerix_ic_info_outlined, 
      'SettingTabItem(AerixNav.TAB_ABOUT, R.drawable.aerix_ic_info_outlined, "About"),\n    SettingTabItem("rix_permissions", R.drawable.rix_ic_permissions, "Permissions")')
 sub1(ss, '                AerixNav.TAB_ABOUT -> AboutInfoTabContent(activity)',
      '                AerixNav.TAB_ABOUT -> AboutInfoTabContent(activity)\n                "rix_permissions" -> RixPermissionsTabContent(activity)')
-sub1(ss, 'private fun AboutInfoTabContent(activity: FragmentActivity) {',
-'''private fun RixPermissionsTabContent(activity: FragmentActivity) {
+sub1(ss, '@Composable\nprivate fun AboutInfoTabContent(activity: FragmentActivity) {',
+'''private data class RixPerm(val title: String, val subtitle: String, val action: () -> Unit)
+
+@Composable
+private fun RixPermissionsTabContent(activity: FragmentActivity) {
     val ctx = activity
     val pkg = ctx.packageName
-    data class Perm(val title: String, val subtitle: String, val action: () -> Unit)
     val permItems = remember {
         listOf(
-            Perm("App info", "Android's own permission list for RixLauncher (storage, microphone, notifications, etc.)") {
+            RixPerm("App info", "Android's own permission list for RixLauncher (storage, microphone, notifications, etc.)") {
                 ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")))
             },
-            Perm("Autostart", "Xiaomi: let RixLauncher start in the background (needed for recording / cloud features to keep running)") {
+            RixPerm("Autostart", "Xiaomi: let RixLauncher start in the background (needed for recording / cloud features to keep running)") {
                 try { ctx.startActivity(android.content.Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")) }
                 catch (e: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) }
             },
-            Perm("Other permissions", "Xiaomi's own permission manager: display pop-up windows, show on lock screen, show floating window, etc.") {
+            RixPerm("Other permissions", "Xiaomi's own permission manager: display pop-up windows, show on lock screen, show floating window, etc.") {
                 try {
                     val i = android.content.Intent("miui.intent.action.APP_PERM_EDITOR")
                     i.setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
@@ -1008,21 +1010,21 @@ sub1(ss, 'private fun AboutInfoTabContent(activity: FragmentActivity) {',
                     ctx.startActivity(i)
                 } catch (e: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) }
             },
-            Perm("Battery saver", "Set RixLauncher to No restrictions so Xiaomi does not freeze it in the background") {
+            RixPerm("Battery saver", "Set RixLauncher to No restrictions so Xiaomi does not freeze it in the background") {
                 try { ctx.startActivity(android.content.Intent().setClassName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity").putExtra("package_name", pkg).putExtra("package_label", "RixLauncher")) }
                 catch (e: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) }
             },
-            Perm("Display over other apps", "Needed for the in-game overlay / floating controls") {
+            RixPerm("Display over other apps", "Needed for the in-game overlay / floating controls") {
                 ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$pkg")))
             },
-            Perm("Modify system settings", "Needed for the refresh-rate tools") {
+            RixPerm("Modify system settings", "Needed for the refresh-rate tools") {
                 ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:$pkg")))
             },
-            Perm("Notifications", "So RixLauncher can show download / crash notifications") {
+            RixPerm("Notifications", "So RixLauncher can show download / crash notifications") {
                 if (android.os.Build.VERSION.SDK_INT >= 33) ActivityCompat.requestPermissions(activity, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9001)
                 else ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")))
             },
-            Perm("Storage / files", "Needed to read and write instances, mods and worlds") {
+            RixPerm("Storage / files", "Needed to read and write instances, mods and worlds") {
                 try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:$pkg"))) }
                 catch (e: Exception) { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) }
             }
