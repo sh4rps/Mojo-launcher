@@ -987,12 +987,11 @@ sub1(ss, 'SettingTabItem(AerixNav.TAB_ABOUT, R.drawable.aerix_ic_info_outlined, 
 sub1(ss, '                AerixNav.TAB_ABOUT -> AboutInfoTabContent(activity)',
      '                AerixNav.TAB_ABOUT -> AboutInfoTabContent(activity)\n                "rix_permissions" -> RixPermissionsTabContent(activity)')
 sub1(ss, 'private fun AboutInfoTabContent(activity: FragmentActivity) {',
-'''@Composable
-private fun RixPermissionsTabContent(activity: FragmentActivity) {
+'''private fun RixPermissionsTabContent(activity: FragmentActivity) {
     val ctx = activity
     val pkg = ctx.packageName
     data class Perm(val title: String, val subtitle: String, val action: () -> Unit)
-    val items = remember {
+    val permItems = remember {
         listOf(
             Perm("App info", "Android's own permission list for RixLauncher (storage, microphone, notifications, etc.)") {
                 ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")))
@@ -1043,9 +1042,9 @@ private fun RixPermissionsTabContent(activity: FragmentActivity) {
             )
         }
         item {
-            AerixPrimaryButton("Open every permission page, one after another", null, { items.forEach { it.action() } })
+            AerixPrimaryButton("Open every permission page, one after another", null, { permItems.forEach { it.action() } })
         }
-        items(items) { p ->
+        items(permItems) { p ->
             Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -1059,6 +1058,7 @@ private fun RixPermissionsTabContent(activity: FragmentActivity) {
     }
 }
 
+@Composable
 private fun AboutInfoTabContent(activity: FragmentActivity) {''')
 
 
