@@ -13,13 +13,9 @@ jobs:
       - name: Resolve deps
         working-directory: ytlive
         run: gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath || true
-      - name: List classes in the rtplibrary jar
+      - name: List classes
         run: |
-          JAR=$(find ~/.gradle /root/.m2 ~/.m2 -iname "*rtplibrary*.jar" 2>/dev/null | head -1)
-          echo "JAR=$JAR"
-          if [ -n "$JAR" ]; then
-            unzip -l "$JAR" | grep -i "pedro" | head -100
-          else
-            echo "jar not found in local caches, trying gradle cache broader search"
-            find / -iname "*rtplibrary*" 2>/dev/null | head -20
-          fi
+          for JAR in $(find ~/.gradle /root/.m2 ~/.m2 -iname "*pedroSG94*.jar" -o -iname "*rtplibrary*.jar" -o -iname "*-rtmp-*.jar" 2>/dev/null); do
+            echo "=== $JAR ==="
+            unzip -l "$JAR" | grep -iE "ConnectChecker|RtmpCamera2|OpenGlView" 
+          done
