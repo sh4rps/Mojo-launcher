@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'dev.robin.ytlive'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'dev.robin.ytlive'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        rel {
+            storeFile file('../../v2/robin.jks')
+            storePassword 'mojogames'
+            keyAlias 'mojo'
+            keyPassword 'mojogames'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.rel
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+}
+dependencies {
+    implementation 'com.github.pedroSG94.rtmp-rtsp-stream-client-java:rtplibrary:2.1.2'
+    implementation 'androidx.annotation:annotation:1.7.1'
+}
