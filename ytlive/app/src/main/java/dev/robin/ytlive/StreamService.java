@@ -13,7 +13,7 @@ import android.view.WindowManager;
 import android.widget.*;
 import androidx.annotation.Nullable;
 import com.pedro.rtplibrary.rtmp.RtmpCamera2;
-import com.pedro.rtplibrary.util.ConnectCheckerRtmp;
+import com.pedro.rtmp.utils.ConnectCheckerRtmp;
 
 /** Foreground service that owns the RTMP encoder (camera + mic, no preview window needed) and the
  *  floating overlay. One stream per session - this does not run a vertical and a horizontal stream

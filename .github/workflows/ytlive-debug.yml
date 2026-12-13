@@ -13,9 +13,16 @@ jobs:
       - name: Resolve deps
         working-directory: ytlive
         run: gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath || true
-      - name: List classes
+      - name: javap key classes
         run: |
-          for JAR in $(find ~/.gradle /root/.m2 ~/.m2 -iname "*pedroSG94*.jar" -o -iname "*rtplibrary*.jar" -o -iname "*-rtmp-*.jar" 2>/dev/null); do
-            echo "=== $JAR ==="
-            unzip -l "$JAR" | grep -iE "ConnectChecker|RtmpCamera2|OpenGlView" 
-          done
+          RTMPLIB=$(find ~/.gradle -iname "jetified-rtmp-2.1.2-api.jar" | head -1)
+          RTPLIB=$(find ~/.gradle -iname "jetified-rtplibrary-2.1.2-api.jar" | head -1)
+          mkdir /tmp/cls && cd /tmp/cls
+          unzip -oq "$RTMPLIB" com/pedro/rtmp/utils/ConnectCheckerRtmp.class
+          unzip -oq "$RTPLIB" com/pedro/rtplibrary/rtmp/RtmpCamera2.class 'com/pedro/rtplibrary/base/Camera2Base*.class'
+          echo "---- ConnectCheckerRtmp ----"
+          javap com/pedro/rtmp/utils/ConnectCheckerRtmp.class
+          echo "---- RtmpCamera2 ----"
+          javap com/pedro/rtplibrary/rtmp/RtmpCamera2.class
+          echo "---- Camera2Base ----"
+          javap com/pedro/rtplibrary/base/Camera2Base.class
