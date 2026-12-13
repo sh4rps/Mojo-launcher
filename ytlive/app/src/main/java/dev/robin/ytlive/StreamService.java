@@ -104,6 +104,7 @@ public class StreamService extends Service implements ConnectCheckerRtmp {
     }
 
     // ---- ConnectCheckerRtmp ----
+    @Override public void onConnectionStartedRtmp(String rtmpUrl) {}
     @Override public void onConnectionSuccessRtmp() { updateNotification("Live: " + watchUrl); }
     @Override public void onConnectionFailedRtmp(String reason) { updateNotification("Connection failed: " + reason); stopEverything(); }
     @Override public void onNewBitrateRtmp(long bitrate) {}
