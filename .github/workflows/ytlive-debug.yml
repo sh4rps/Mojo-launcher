@@ -1,0 +1,25 @@
+name: Debug YT Live deps
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Resolve deps
+        working-directory: ytlive
+        run: gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath || true
+      - name: List classes in the rtplibrary jar
+        run: |
+          JAR=$(find ~/.gradle /root/.m2 ~/.m2 -iname "*rtplibrary*.jar" 2>/dev/null | head -1)
+          echo "JAR=$JAR"
+          if [ -n "$JAR" ]; then
+            unzip -l "$JAR" | grep -i "pedro" | head -100
+          else
+            echo "jar not found in local caches, trying gradle cache broader search"
+            find / -iname "*rtplibrary*" 2>/dev/null | head -20
+          fi
