@@ -9,31 +9,35 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: 'temurin', java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Resolve classpath
+      - name: Resolve classpath (full)
         run: |
           cd mcconsole
           gradle -g /home/runner/.gradle :app:dependencies --configuration releaseRuntimeClasspath > /tmp/deps.txt 2>&1 || true
-          grep -ni "steveice\|protocol\|BUILD " /tmp/deps.txt | head -60
-      - name: List all cached jar filenames
+          sed -n '1,25p' /tmp/deps.txt
+          echo "..."
+          grep -n "Steveice10" /tmp/deps.txt
+      - name: Find the actual steveice path in gradle cache
         run: |
-          find /home/runner/.gradle/caches -iname '*.jar' | sed 's#.*/##' | sort -u > /tmp/alljars.txt
-          wc -l /tmp/alljars.txt
-          grep -i 'steveice\|protocollib\|packetlib' /tmp/alljars.txt || echo "NO MATCH in filenames"
-      - name: Find jars and list protocol classes
+          find /home/runner/.gradle/caches -ipath '*steveice*' | head -100
+      - name: Fallback - full jar scan for steveice package content
         run: |
           mkdir -p /tmp/cls
-          find /home/runner/.gradle/caches -iname '*.jar' > /tmp/jars_all.txt
           > /tmp/jars.txt
-          for j in $(cat /tmp/jars_all.txt); do
+          for j in $(find /home/runner/.gradle/caches -iname '*.jar'); do
             if unzip -l "$j" 2>/dev/null | grep -qi 'com/github/steveice10'; then
               echo "$j" >> /tmp/jars.txt
             fi
           done
           cat /tmp/jars.txt
-          for j in $(cat /tmp/jars.txt); do
-            echo "==== $j ===="
-            unzip -l "$j" | grep -E 'MinecraftProtocol|ClientSession|SessionAdapter|TcpClientSession|packetlib/Session|PlayerListEntry|ServerboundChat|ClientboundPlayerChat|ClientboundSystemChat|ClientboundPlayerInfo|ClientboundLogin|PacketProtocol' | head -80
-          done
+          if [ -s /tmp/jars.txt ]; then
+            for j in $(cat /tmp/jars.txt); do
+              echo "==== $j ===="
+              unzip -l "$j" | grep -E 'MinecraftProtocol|ClientSession|SessionAdapter|TcpClientSession|packetlib/Session|PlayerListEntry|ServerboundChat|ClientboundPlayerChat|ClientboundSystemChat|ClientboundPlayerInfo|ClientboundLogin|PacketProtocol' | head -80
+            done
+          else
+            echo "STILL NO MATCH - dumping first jar names to sanity check unzip works"
+            find /home/runner/.gradle/caches -iname '*.jar' | head -5 | while read j; do echo "-- $j --"; unzip -l "$j" | head -5; done
+          fi
       - name: javap key classes
         run: |
           for j in $(cat /tmp/jars.txt); do
