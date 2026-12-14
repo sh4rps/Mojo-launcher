@@ -32,5 +32,7 @@ android {
     }
 }
 dependencies {
-    implementation 'com.github.GeyserMC:MCProtocolLib:1.21.4-1'
+    implementation('com.github.GeyserMC:MCProtocolLib:1.21.4-1') {
+        exclude group: 'org.cloudburstmc.math', module: 'immutable'
+    }
 }
