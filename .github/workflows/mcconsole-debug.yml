@@ -12,20 +12,30 @@ jobs:
       - name: Resolve classpath
         run: |
           cd mcconsole
-          chmod +x gradlew 2>/dev/null || true
           gradle -g /home/runner/.gradle :app:dependencies --configuration releaseRuntimeClasspath > /tmp/deps.txt 2>&1 || true
-          tail -100 /tmp/deps.txt
+          grep -ni "steveice\|protocol\|BUILD " /tmp/deps.txt | head -60
+      - name: List all cached jar filenames
+        run: |
+          find /home/runner/.gradle/caches -iname '*.jar' | sed 's#.*/##' | sort -u > /tmp/alljars.txt
+          wc -l /tmp/alljars.txt
+          grep -i 'steveice\|protocollib\|packetlib' /tmp/alljars.txt || echo "NO MATCH in filenames"
       - name: Find jars and list protocol classes
         run: |
           mkdir -p /tmp/cls
-          find /home/runner/.gradle -iname '*mcprotocollib*.jar' -o -iname '*packetlib*.jar' 2>/dev/null | tee /tmp/jars.txt
+          find /home/runner/.gradle/caches -iname '*.jar' > /tmp/jars_all.txt
+          > /tmp/jars.txt
+          for j in $(cat /tmp/jars_all.txt); do
+            if unzip -l "$j" 2>/dev/null | grep -qi 'com/github/steveice10'; then
+              echo "$j" >> /tmp/jars.txt
+            fi
+          done
+          cat /tmp/jars.txt
           for j in $(cat /tmp/jars.txt); do
             echo "==== $j ===="
-            unzip -l "$j" | grep -E 'MinecraftProtocol|ClientSession|SessionAdapter|TcpClientSession|packetlib/Session|PlayerListEntry|ServerboundChat|ClientboundPlayerChat|ClientboundSystemChat|ClientboundPlayerInfo|ClientboundLogin|PacketProtocol' | head -60
+            unzip -l "$j" | grep -E 'MinecraftProtocol|ClientSession|SessionAdapter|TcpClientSession|packetlib/Session|PlayerListEntry|ServerboundChat|ClientboundPlayerChat|ClientboundSystemChat|ClientboundPlayerInfo|ClientboundLogin|PacketProtocol' | head -80
           done
       - name: javap key classes
         run: |
-          cd /tmp/cls
           for j in $(cat /tmp/jars.txt); do
             unzip -o "$j" 'com/github/steveice10/*' -d /tmp/cls > /dev/null 2>&1 || true
           done
@@ -42,8 +52,8 @@ jobs:
           f=$(find /tmp/cls -iname '*ClientboundPlayerChatPacket.class' | head -1); [ -n "$f" ] && javap -cp /tmp/cls "${f%.class}"
           echo "---- ClientboundSystemChatPacket ----"
           f=$(find /tmp/cls -iname '*ClientboundSystemChatPacket.class' | head -1); [ -n "$f" ] && javap -cp /tmp/cls "${f%.class}"
-          echo "---- ClientboundPlayerInfoUpdatePacket or similar ----"
+          echo "---- PlayerInfo classes ----"
           find /tmp/cls -iname '*PlayerInfo*.class'
           f=$(find /tmp/cls -iname '*PlayerInfoUpdatePacket.class' | head -1); [ -n "$f" ] && javap -cp /tmp/cls "${f%.class}"
-          echo "---- All packet classes in ingame.clientbound ----"
-          find /tmp/cls -path '*ingame/clientbound*' -name '*.class' | sed 's#.*/##' | sort
+          echo "---- All packet classes in ingame/clientbound ----"
+          find /tmp/cls -path '*ingame*clientbound*' -name '*.class' | sed 's#.*/##' | sort
