@@ -9,13 +9,11 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: 'temurin', java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Resolve classpath (full)
+      - name: Force actual artifact download via assemble
         run: |
           cd mcconsole
-          gradle -g /home/runner/.gradle :app:dependencies --configuration releaseRuntimeClasspath > /tmp/deps.txt 2>&1 || true
-          sed -n '1,25p' /tmp/deps.txt
-          echo "..."
-          grep -n "Steveice10" /tmp/deps.txt
+          gradle -g /home/runner/.gradle :app:assembleRelease > /tmp/asm.txt 2>&1 || true
+          tail -80 /tmp/asm.txt
       - name: Find the actual steveice path in gradle cache
         run: |
           find /home/runner/.gradle/caches -ipath '*steveice*' | head -100
