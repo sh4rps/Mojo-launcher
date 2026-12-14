@@ -14,28 +14,20 @@ jobs:
           cd mcconsole
           gradle -g /home/runner/.gradle :app:assembleRelease > /tmp/asm.txt 2>&1 || true
           tail -80 /tmp/asm.txt
-      - name: Find the actual steveice path in gradle cache
+      - name: Find the actual MCProtocolLib jar
         run: |
-          find /home/runner/.gradle/caches -ipath '*steveice*' | head -100
-      - name: Fallback - full jar scan for steveice package content
+          find / -xdev -ipath '*mcprotocollib*.jar' 2>/dev/null | tee /tmp/jars.txt
+          find / -xdev -ipath '*geysermc*' -iname '*.jar' 2>/dev/null | tee -a /tmp/jars.txt
+          sort -u -o /tmp/jars.txt /tmp/jars.txt
+          cat /tmp/jars.txt
+      - name: Inspect it
         run: |
           mkdir -p /tmp/cls
-          > /tmp/jars.txt
-          for j in $(find /home/runner/.gradle/caches -iname '*.jar'); do
-            if unzip -l "$j" 2>/dev/null | grep -qi 'com/github/steveice10'; then
-              echo "$j" >> /tmp/jars.txt
-            fi
+          for j in $(cat /tmp/jars.txt); do
+            echo "==== $j ===="
+            unzip -l "$j" | grep -E 'MinecraftProtocol|ClientSession|SessionAdapter|TcpClientSession|packetlib/Session|PlayerListEntry|ServerboundChat|ClientboundPlayerChat|ClientboundSystemChat|ClientboundPlayerInfo|ClientboundLogin|PacketProtocol' | head -80
+            unzip -o "$j" -d /tmp/cls > /dev/null 2>&1 || true
           done
-          cat /tmp/jars.txt
-          if [ -s /tmp/jars.txt ]; then
-            for j in $(cat /tmp/jars.txt); do
-              echo "==== $j ===="
-              unzip -l "$j" | grep -E 'MinecraftProtocol|ClientSession|SessionAdapter|TcpClientSession|packetlib/Session|PlayerListEntry|ServerboundChat|ClientboundPlayerChat|ClientboundSystemChat|ClientboundPlayerInfo|ClientboundLogin|PacketProtocol' | head -80
-            done
-          else
-            echo "STILL NO MATCH - dumping first jar names to sanity check unzip works"
-            find /home/runner/.gradle/caches -iname '*.jar' | head -5 | while read j; do echo "-- $j --"; unzip -l "$j" | head -5; done
-          fi
       - name: javap key classes
         run: |
           for j in $(cat /tmp/jars.txt); do
