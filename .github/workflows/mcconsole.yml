@@ -1,0 +1,22 @@
+name: Build McConsole app
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        working-directory: mcconsole
+        run: gradle :app:assembleRelease
+      - name: Release
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          cp mcconsole/app/build/outputs/apk/release/app-release.apk McConsole.apk
+          gh release delete mcconsole -y --cleanup-tag || true
+          gh release create mcconsole McConsole.apk --title "McConsole" --notes "Server IP+port+username daal ke Start dabao - join/leave aur public chat console jaisa dikhega. Sirf offline-mode (cracked) servers pe kaam karega, aur sirf apne RCON/admin-access wale server ya kisi public offline-mode server pe. Whispers/private messages kisi bystander ko dikhte nahi (Minecraft protocol allow nahi karta) - ye feature isliye nahi hai. Untested on a device."

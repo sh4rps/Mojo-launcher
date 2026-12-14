@@ -41,4 +41,5 @@ dependencies {
         exclude group: 'io.netty', module: 'netty-resolver-dns-native-macos'
         exclude group: 'io.netty.incubator', module: 'netty-incubator-transport-native-io_uring'
     }
+    implementation 'net.kyori:adventure-text-serializer-plain:4.17.0'
 }
