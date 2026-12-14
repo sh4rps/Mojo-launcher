@@ -9,32 +9,24 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: 'temurin', java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Force actual artifact download via assemble
+      - name: assemble (populate cache)
         run: |
           cd mcconsole
           gradle -g /home/runner/.gradle :app:assembleRelease > /tmp/asm.txt 2>&1 || true
-          tail -20 /tmp/asm.txt
-      - name: Extract and list network package + connector classes
+          tail -10 /tmp/asm.txt
+      - name: javap factory + session + GameProfile + protocol states
         run: |
           J=/home/runner/.gradle/caches/modules-2/files-2.1/com.github.GeyserMC/MCProtocolLib/1.21.4-1/1effe4cddd7aceae9ee67fc57cff811a0d65abeb/MCProtocolLib-1.21.4-1.jar
           mkdir -p /tmp/cls
           unzip -o "$J" -d /tmp/cls > /dev/null
-          echo "---- all classes under network/ ----"
-          find /tmp/cls/org/geysermc/mcprotocollib/network -name '*.class' | sed 's#.*/tmp/cls/##' | sort
-          echo "---- search for Client/Factory/Builder/Connect helpers anywhere ----"
-          find /tmp/cls -iname '*client*.class' -o -iname '*factory*.class' -o -iname '*builder*.class' | sed 's#.*/tmp/cls/##' | sort
-      - name: javap more classes
-        run: |
           cp2() { f=$(find /tmp/cls -name "$1.class" | head -1); if [ -n "$f" ]; then echo "---- $1 ----"; javap -p -cp /tmp/cls "${f%.class}"; else echo "---- $1 NOT FOUND ----"; fi; }
-          cp2 ClientSession
-          cp2 Session
-          cp2 Client
-          cp2 PlayerListEntry
-          cp2 PlayerListEntryAction
-          cp2 ClientboundPlayerInfoRemovePacket
-          cp2 ConnectedEvent
-          cp2 DisconnectedEvent
-          cp2 PacketProtocol
-      - name: Find all jars that are NOT netty/common and might hold the TCP session impl
+          cp2 ClientNetworkSessionFactory
+          cp2 ClientNetworkSession
+          cp2 GameProfile
+          cp2 ProtocolState
+          cp2 PacketCodec
+          cp2 MinecraftProtocol
+      - name: check plain text serializer availability
         run: |
-          find / -xdev -ipath '*.gradle/caches*' -iname '*.jar' 2>/dev/null | xargs -I{} sh -c 'unzip -l "{}" 2>/dev/null | grep -qi "org/geysermc/mcprotocollib/network" && echo {}' 2>/dev/null
+          find / -xdev -iname '*adventure-text-serializer-plain*' 2>/dev/null
+          find / -xdev -iname '*adventure-api*' 2>/dev/null | head -3
