@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'dev.robin.mcconsole'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'dev.robin.mcconsole'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        rel {
+            storeFile file('../../v2/robin.jks')
+            storePassword 'mojogames'
+            keyAlias 'mojo'
+            keyPassword 'mojogames'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.rel
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    packagingOptions {
+        exclude 'META-INF/DEPENDENCIES'
+        exclude 'META-INF/LICENSE*'
+        exclude 'META-INF/NOTICE*'
+        exclude 'META-INF/*.kotlin_module'
+    }
+}
+dependencies {
+    implementation 'com.github.Steveice10:MCProtocolLib:1.21.7-1'
+}

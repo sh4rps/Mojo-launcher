@@ -1,0 +1,49 @@
+name: mcconsole-debug
+on: { workflow_dispatch: {} }
+concurrency: { group: mcconsole-debug, cancel-in-progress: true }
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Resolve classpath
+        run: |
+          cd mcconsole
+          chmod +x gradlew 2>/dev/null || true
+          gradle -g /home/runner/.gradle :app:dependencies --configuration releaseRuntimeClasspath > /tmp/deps.txt 2>&1 || true
+          tail -100 /tmp/deps.txt
+      - name: Find jars and list protocol classes
+        run: |
+          mkdir -p /tmp/cls
+          find /home/runner/.gradle -iname '*mcprotocollib*.jar' -o -iname '*packetlib*.jar' 2>/dev/null | tee /tmp/jars.txt
+          for j in $(cat /tmp/jars.txt); do
+            echo "==== $j ===="
+            unzip -l "$j" | grep -E 'MinecraftProtocol|ClientSession|SessionAdapter|TcpClientSession|packetlib/Session|PlayerListEntry|ServerboundChat|ClientboundPlayerChat|ClientboundSystemChat|ClientboundPlayerInfo|ClientboundLogin|PacketProtocol' | head -60
+          done
+      - name: javap key classes
+        run: |
+          cd /tmp/cls
+          for j in $(cat /tmp/jars.txt); do
+            unzip -o "$j" 'com/github/steveice10/*' -d /tmp/cls > /dev/null 2>&1 || true
+          done
+          find /tmp/cls -iname '*MinecraftProtocol*.class' -o -iname '*ClientSession*.class' -o -iname '*SessionAdapter*.class' | head -20
+          echo "---- MinecraftProtocol ----"
+          f=$(find /tmp/cls -name 'MinecraftProtocol.class' | head -1); [ -n "$f" ] && javap -cp /tmp/cls "${f%.class}" | sed "s#/tmp/cls/##"
+          echo "---- SessionAdapter ----"
+          f=$(find /tmp/cls -name 'SessionAdapter.class' | head -1); [ -n "$f" ] && javap -cp /tmp/cls "${f%.class}"
+          echo "---- Session (interface) ----"
+          f=$(find /tmp/cls -path '*packetlib/Session.class' | head -1); [ -n "$f" ] && javap -cp /tmp/cls "${f%.class}"
+          echo "---- TcpClientSession ----"
+          f=$(find /tmp/cls -iname '*TcpClientSession*.class' | head -1); [ -n "$f" ] && javap -cp /tmp/cls "${f%.class}"
+          echo "---- ClientboundPlayerChatPacket ----"
+          f=$(find /tmp/cls -iname '*ClientboundPlayerChatPacket.class' | head -1); [ -n "$f" ] && javap -cp /tmp/cls "${f%.class}"
+          echo "---- ClientboundSystemChatPacket ----"
+          f=$(find /tmp/cls -iname '*ClientboundSystemChatPacket.class' | head -1); [ -n "$f" ] && javap -cp /tmp/cls "${f%.class}"
+          echo "---- ClientboundPlayerInfoUpdatePacket or similar ----"
+          find /tmp/cls -iname '*PlayerInfo*.class'
+          f=$(find /tmp/cls -iname '*PlayerInfoUpdatePacket.class' | head -1); [ -n "$f" ] && javap -cp /tmp/cls "${f%.class}"
+          echo "---- All packet classes in ingame.clientbound ----"
+          find /tmp/cls -path '*ingame/clientbound*' -name '*.class' | sed 's#.*/##' | sort
