@@ -29,10 +29,16 @@ android {
         exclude 'META-INF/LICENSE*'
         exclude 'META-INF/NOTICE*'
         exclude 'META-INF/*.kotlin_module'
+        exclude 'META-INF/INDEX.LIST'
+        exclude 'META-INF/io.netty.versions.properties'
     }
 }
 dependencies {
     implementation('com.github.GeyserMC:MCProtocolLib:1.21.4-1') {
         exclude group: 'org.cloudburstmc.math', module: 'immutable'
+        exclude group: 'io.netty', module: 'netty-transport-native-epoll'
+        exclude group: 'io.netty', module: 'netty-transport-native-kqueue'
+        exclude group: 'io.netty', module: 'netty-resolver-dns-native-macos'
+        exclude group: 'io.netty.incubator', module: 'netty-incubator-transport-native-io_uring'
     }
 }
