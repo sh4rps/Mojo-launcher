@@ -13,9 +13,8 @@ public class SwitchOption extends Option<Boolean> {
     }
 
     @Override
-    protected OptionWidget<?> createWidget() {
-        var widget = new SwitchOptionWidget(this, this.name);
-        this.widget = widget;
-        return widget;
+    public OptionWidget createOptionWidget(int x, int y, int width, int height) {
+        return new SwitchOptionWidget(this, x, y, width, height, this.name);
     }
+
 }

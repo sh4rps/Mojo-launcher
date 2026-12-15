@@ -1,6 +1,6 @@
 package net.vulkanmod.vulkan.util;
 
-import net.vulkanmod.render.shader.PipelineManager;
+import net.vulkanmod.render.PipelineManager;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.VRenderSystem;
 import net.vulkanmod.vulkan.shader.GraphicsPipeline;
