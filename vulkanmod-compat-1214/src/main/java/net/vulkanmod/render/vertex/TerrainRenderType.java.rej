@@ -1,0 +1,18 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/render/vertex/TerrainRenderType.java	2026-12-15 11:28:26.608167022 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/render/vertex/TerrainRenderType.java	2026-12-15 11:27:09.819949378 +0530
+@@ -46,7 +43,6 @@
+     public static TerrainRenderType get(ChunkSectionLayer layer) {
+         return switch (layer) {
+             case SOLID -> SOLID;
+-            case CUTOUT_MIPPED -> CUTOUT_MIPPED;
+             case CUTOUT -> CUTOUT;
+             case TRANSLUCENT -> TRANSLUCENT;
+             case TRIPWIRE -> TRIPWIRE;
+@@ -67,7 +62,6 @@
+         return switch (renderType) {
+             case SOLID -> ChunkSectionLayer.SOLID;
+             case CUTOUT -> ChunkSectionLayer.CUTOUT;
+-            case CUTOUT_MIPPED -> ChunkSectionLayer.CUTOUT_MIPPED;
+             case TRANSLUCENT -> ChunkSectionLayer.TRANSLUCENT;
+             case TRIPWIRE -> ChunkSectionLayer.TRIPWIRE;
+         };

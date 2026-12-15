@@ -1,0 +1,53 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/render/VBO.java	2026-12-15 11:28:26.605650172 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/render/VBO.java	2026-12-15 11:27:09.817291966 +0530
+@@ -24,7 +24,7 @@
+     private int vertexCount;
+ 
+     public VBO(boolean useGpuMem) {
+-       this.memoryType = useGpuMem ? MemoryTypes.GPU_MEM : MemoryTypes.HOST_MEM;
++        this.memoryType = useGpuMem ? MemoryTypes.GPU_MEM : MemoryTypes.HOST_MEM;
+     }
+ 
+     public void upload(MeshData meshData) {
+@@ -53,41 +53,10 @@
+ 
+     public void uploadIndexBuffer(ByteBuffer data) {
+         if (data == null) {
+-
+-            AutoIndexBuffer autoIndexBuffer;
+-            switch (this.mode) {
+-                case TRIANGLE_FAN -> {
+-                    autoIndexBuffer = Renderer.getDrawer().getTriangleFanIndexBuffer();
+-                    this.indexCount = AutoIndexBuffer.DrawType.getTriangleStripIndexCount(this.vertexCount);
+-                }
+-                case TRIANGLE_STRIP, LINE_STRIP -> {
+-                    autoIndexBuffer = Renderer.getDrawer().getTriangleStripIndexBuffer();
+-                    this.indexCount = AutoIndexBuffer.DrawType.getTriangleStripIndexCount(this.vertexCount);
+-                }
+-                case QUADS -> {
+-                    autoIndexBuffer = Renderer.getDrawer().getQuadsIndexBuffer();
+-                }
+-                case LINES -> {
+-                    autoIndexBuffer = Renderer.getDrawer().getLinesIndexBuffer();
+-                }
+-                case DEBUG_LINE_STRIP -> {
+-                    autoIndexBuffer = Renderer.getDrawer().getDebugLineStripIndexBuffer();
+-                }
+-                case TRIANGLES, DEBUG_LINES -> {
+-                    autoIndexBuffer = null;
+-                }
+-                default -> throw new IllegalStateException("Unexpected draw mode: %s".formatted(this.mode));
+-            }
+-
+             if (this.indexBuffer != null && !this.autoIndexed) {
+                 this.indexBuffer.scheduleFree();
+             }
+ 
+-            if (autoIndexBuffer != null) {
+-                autoIndexBuffer.checkCapacity(this.vertexCount);
+-                this.indexBuffer = autoIndexBuffer.getIndexBuffer();
+-            }
+-
+             this.autoIndexed = true;
+         }
+         else {

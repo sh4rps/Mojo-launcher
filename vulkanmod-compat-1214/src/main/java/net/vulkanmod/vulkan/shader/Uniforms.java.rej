@@ -1,0 +1,17 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/vulkan/shader/Uniforms.java	2026-12-15 11:28:26.609314854 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/vulkan/shader/Uniforms.java	2026-12-15 11:27:09.820895141 +0530
+@@ -41,11 +43,13 @@
+         vec1f_uniformMap.put("FogRenderDistanceEnd", () -> VRenderSystem.getFogData().renderDistanceEnd);
+         vec1f_uniformMap.put("FogSkyEnd", () -> VRenderSystem.getFogData().skyEnd);
+         vec1f_uniformMap.put("FogCloudsEnd", () -> VRenderSystem.getFogData().cloudEnd);
+-        vec1f_uniformMap.put("LineWidth", RenderSystem::getShaderLineWidth);
++//        vec1f_uniformMap.put("LineWidth", RenderSystem::getShaderLineWidth);
+         vec1f_uniformMap.put("AlphaCutout", () -> VRenderSystem.alphaCutout);
+ 
+         //Vec2
+         vec2f_uniformMap.put("ScreenSize", VRenderSystem::getScreenSize);
++        vec2f_uniformMap.put("TextureSize", VRenderSystem::getTextureSize);
++        vec2f_uniformMap.put("TexelSize", VRenderSystem::getTexelSize);
+ 
+         //Vec3
+         vec3f_uniformMap.put("Light0_Direction", () -> VRenderSystem.lightDirection0);

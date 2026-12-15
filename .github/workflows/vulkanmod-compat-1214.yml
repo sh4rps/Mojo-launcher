@@ -1,0 +1,39 @@
+name: Build VulkanMod compat (1.21.4)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Build
+        working-directory: vulkanmod-compat-1214
+        run: |
+          chmod +x gradlew
+          ./gradlew build --stacktrace > /tmp/build.log 2>&1
+          tail -c 60000 /tmp/build.log
+        continue-on-error: true
+      - name: Save full log
+        if: always()
+        run: cp /tmp/build.log vulkanmod-compat-1214-build.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: vulkanmod-compat-1214-build.log
+      - name: Release (only if jar exists)
+        if: always()
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          JAR=$(find vulkanmod-compat-1214/build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -1)
+          if [ -n "$JAR" ]; then
+            cp "$JAR" VulkanMod-1.21.4-phone-compat.jar
+            gh release delete vulkanmod-compat-1214 -y --cleanup-tag || true
+            gh release create vulkanmod-compat-1214 VulkanMod-1.21.4-phone-compat.jar --title "VulkanMod Phone Compat (1.21.4 Fabric)" --notes "Untested on a device. Experimental port of the phone-compat VulkanMod patch to Minecraft 1.21.4 Fabric."
+          else
+            echo "No jar built - check build log artifact."
+          fi

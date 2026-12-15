@@ -1,0 +1,337 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/vulkan/shader/Pipeline.java	2026-12-15 11:28:26.609314854 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/vulkan/shader/Pipeline.java	2026-12-15 11:27:09.820895141 +0530
+@@ -1,35 +1,25 @@
+ package net.vulkanmod.vulkan.shader;
+ 
+-import com.google.gson.JsonArray;
+-import com.google.gson.JsonElement;
+-import com.google.gson.JsonObject;
+ import com.mojang.blaze3d.vertex.VertexFormat;
+-import net.minecraft.util.GsonHelper;
+ import net.vulkanmod.vulkan.Renderer;
+ import net.vulkanmod.vulkan.Vulkan;
+ import net.vulkanmod.vulkan.device.DeviceManager;
+ import net.vulkanmod.vulkan.framebuffer.RenderPass;
+ import net.vulkanmod.vulkan.memory.MemoryManager;
+ import net.vulkanmod.vulkan.memory.buffer.UniformBuffer;
+-import net.vulkanmod.vulkan.shader.SPIRVUtils.SPIRV;
+-import net.vulkanmod.vulkan.shader.SPIRVUtils.ShaderKind;
++import net.vulkanmod.vulkan.shader.SpirvCompiler.ShaderKind;
+ import net.vulkanmod.vulkan.shader.descriptor.ImageDescriptor;
+-import net.vulkanmod.vulkan.shader.descriptor.ManualUBO;
+ import net.vulkanmod.vulkan.shader.descriptor.UBO;
+ import net.vulkanmod.vulkan.shader.layout.AlignedStruct;
+ import net.vulkanmod.vulkan.shader.layout.PushConstants;
+ import net.vulkanmod.vulkan.shader.layout.Uniform;
+-import net.vulkanmod.vulkan.texture.VTextureSelector;
+ import net.vulkanmod.vulkan.util.MappedBuffer;
+-import org.apache.commons.lang3.Validate;
+ import org.lwjgl.system.MemoryStack;
+ import org.lwjgl.vulkan.*;
+ 
+ import java.nio.ByteBuffer;
+ import java.nio.LongBuffer;
+-import java.util.ArrayList;
+-import java.util.LinkedList;
+-import java.util.List;
++import java.util.*;
+ import java.util.function.Function;
+ import java.util.function.Predicate;
+ import java.util.function.Supplier;
+@@ -249,44 +229,40 @@
+         }
+     }
+ 
++    public static Builder builder(VertexFormat vertexFormat, String path) {
++        return new Builder(vertexFormat, path);
++    }
++
+     public static class Builder {
+-        final VertexFormat vertexFormat;
+-        final String shaderPath;
+-        List<UBO> UBOs;
+-        ManualUBO manualUBO;
++        public final VertexFormat vertexFormat;
++        public final String name;
++        List<UBO> UBOs = new ArrayList<>();
++        List<ImageDescriptor> imageDescriptors = new ArrayList<>();
+         PushConstants pushConstants;
+-        List<ImageDescriptor> imageDescriptors;
+         int nextBinding;
+ 
+-        SPIRV vertShaderSPIRV;
+-        SPIRV fragShaderSPIRV;
++        Map<ShaderKind, String> shadersSrc = new EnumMap<>(ShaderKind.class);
++        Map<ShaderKind, ByteBuffer> shadersSpirv = new EnumMap<>(ShaderKind.class);
+ 
+         RenderPass renderPass;
+ 
+         Function<Uniform.Info, Supplier<MappedBuffer>> uniformSupplierGetter;
+ 
+-        public Builder(VertexFormat vertexFormat, String path) {
++        public Builder(VertexFormat vertexFormat, String name) {
+             this.vertexFormat = vertexFormat;
+-            this.shaderPath = path;
++            this.name = name;
+         }
+ 
+         public Builder(VertexFormat vertexFormat) {
+             this(vertexFormat, null);
+         }
+ 
+-        public Builder() {
+-            this(null, null);
++        public Builder(String name) {
++            this(null, name);
+         }
+ 
+-        public GraphicsPipeline createGraphicsPipeline() {
+-            Validate.isTrue(this.imageDescriptors != null && this.UBOs != null
+-                            && this.vertShaderSPIRV != null && this.fragShaderSPIRV != null,
+-                            "Cannot create Pipeline: resources missing");
+-
+-            if (this.manualUBO != null)
+-                this.UBOs.add(this.manualUBO);
+-
+-            return new GraphicsPipeline(this);
++        public Builder() {
++            this(null, null);
+         }
+ 
+         public void setUniforms(List<UBO> UBOs, List<ImageDescriptor> imageDescriptors) {
+@@ -294,76 +270,54 @@
+             this.imageDescriptors = imageDescriptors;
+         }
+ 
+-        public void setSPIRVs(SPIRV vertShaderSPIRV, SPIRV fragShaderSPIRV) {
+-            this.vertShaderSPIRV = vertShaderSPIRV;
+-            this.fragShaderSPIRV = fragShaderSPIRV;
++        public void setShaderSrc(ShaderKind kind, String src) {
++            this.shadersSrc.put(kind, src);
+         }
+ 
+-        public void compileShaders(String name, String vsh, String fsh) {
+-            this.vertShaderSPIRV = SPIRVUtils.compileShader(String.format("%s.vsh", name), vsh, ShaderKind.VERTEX_SHADER);
+-            this.fragShaderSPIRV = SPIRVUtils.compileShader(String.format("%s.fsh", name), fsh, ShaderKind.FRAGMENT_SHADER);
++        public void setShaderSpirv(ShaderKind kind, ByteBuffer spirv) {
++            this.shadersSpirv.put(kind, spirv);
+         }
+ 
+-        public void setVertShaderSPIRV(SPIRV vertShaderSPIRV) {
+-            this.vertShaderSPIRV = vertShaderSPIRV;
++        public void addUBO(UBO ubo) {
++            this.UBOs.add(ubo);
+         }
+ 
+-        public void setFragShaderSPIRV(SPIRV fragShaderSPIRV) {
+-            this.fragShaderSPIRV = fragShaderSPIRV;
++        public void addImageDescriptor(ImageDescriptor imageDescriptor) {
++            this.imageDescriptors.add(imageDescriptor);
+         }
+ 
+-        public void parseBindings(JsonObject jsonObject) {
+-            this.UBOs = new ArrayList<>();
+-            this.imageDescriptors = new ArrayList<>();
+-
+-            JsonArray jsonUbos = GsonHelper.getAsJsonArray(jsonObject, "UBOs", null);
+-            JsonArray jsonManualUbos = GsonHelper.getAsJsonArray(jsonObject, "ManualUBOs", null);
+-            JsonArray jsonSamplers = GsonHelper.getAsJsonArray(jsonObject, "samplers", null);
+-            JsonArray jsonPushConstants = GsonHelper.getAsJsonArray(jsonObject, "PushConstants", null);
+-
+-            if (jsonUbos != null) {
+-                for (JsonElement jsonelement : jsonUbos) {
+-                    this.parseUboNode(jsonelement);
+-                }
++        public Builder applyConfig(PipelineConfig config) {
++            for (var ub : config.ubs) {
++                parseUboNode(ub);
+             }
+ 
+-            if (jsonManualUbos != null) {
+-                this.parseManualUboNode(jsonManualUbos.get(0));
++            for (var imageDescriptor : config.imageDescriptors) {
++                this.parseImageDescriptor(imageDescriptor);
+             }
+ 
+-            if (jsonSamplers != null) {
+-                for (JsonElement jsonelement : jsonSamplers) {
+-                    this.parseSamplerNode(jsonelement);
+-                }
++            if (config.pushConstantsInfo != null) {
++                this.parsePushConstantNode(config.pushConstantsInfo);
+             }
+ 
+-            if (jsonPushConstants != null) {
+-                this.parsePushConstantNode(jsonPushConstants);
+-            }
++            return this;
+         }
+ 
+         public void setUniformSupplierGetter(Function<Uniform.Info, Supplier<MappedBuffer>> uniformSupplierGetter) {
+             this.uniformSupplierGetter = uniformSupplierGetter;
+         }
+ 
+-        private void parseUboNode(JsonElement jsonelement) {
+-            JsonObject uboJson = GsonHelper.convertToJsonObject(jsonelement, "UBO");
+-            int binding = GsonHelper.getAsInt(uboJson, "binding");
+-            int type = getStageFromString(GsonHelper.getAsString(uboJson, "type"));
++        private void parseUboNode(PipelineConfig.UB ub) {
++            int binding = ub.binding;
++            int stages = ub.stage;
++            AlignedStruct.Builder builder = new AlignedStruct.Builder();
+ 
+             UBO ubo;
+-            if (GsonHelper.isArrayNode(uboJson, "fields")) {
+-                JsonArray fields = GsonHelper.getAsJsonArray(uboJson, "fields");
++            if (!ub.uniforms.isEmpty()) {
++                for (var field : ub.uniforms) {
++                    String name = field.name();
++                    String type = field.type();
+ 
+-                AlignedStruct.Builder builder = new AlignedStruct.Builder();
+-
+-                for (JsonElement field : fields) {
+-                    JsonObject fieldObject = GsonHelper.convertToJsonObject(field, "uniform");
+-                    String name = GsonHelper.getAsString(fieldObject, "name");
+-                    String type2 = GsonHelper.getAsString(fieldObject, "type");
+-                    int count = GsonHelper.getAsInt(fieldObject, "count");
+-
+-                    Uniform.Info uniformInfo = Uniform.createUniformInfo(type2, name, count);
++                    Uniform.Info uniformInfo = Uniform.createUniformInfo(type, name);
+                     uniformInfo.setupSupplier();
+ 
+                     if (!uniformInfo.hasSupplier()) {
+@@ -371,83 +325,88 @@
+                             var uniformSupplier = this.uniformSupplierGetter.apply(uniformInfo);
+ 
+                             if (uniformSupplier == null) {
+-                                throw new IllegalStateException("No uniform supplier found for uniform: (%s:%s)".formatted(type2, name));
++                                throw new IllegalStateException("No uniform supplier found for uniform: (%s:%s)".formatted(type, name));
+                             }
+ 
+                             uniformInfo.setBufferSupplier(uniformSupplier);
+                         }
+                         else {
+-                            throw new IllegalStateException("No uniform supplier found for uniform: (%s:%s)".formatted(type2, name));
++                            throw new IllegalStateException("No uniform supplier found for uniform: (%s:%s)".formatted(type, name));
+                         }
+                     }
+ 
+-                    builder.addUniformInfo(uniformInfo);
++                    builder.addUniform(uniformInfo);
+                 }
+ 
+-                ubo = builder.buildUBO(binding, type);
++                ubo = builder.buildUBO(ub.name, binding, stages);
+             }
+             else {
+-                int size = GsonHelper.getAsInt(uboJson, "size");
++                int size = ub.size;
++
++                if (size <= 0) {
++                    throw new IllegalStateException("Manual UBO has size <= 0");
++                }
+ 
+-                ubo = new UBO("UBO %d".formatted(binding), binding, type, size, null);
++                ubo = new UBO(ub.name, binding, stages, size, null);
+                 ubo.setUseGlobalBuffer(false);
+             }
+ 
+-            if (binding >= this.nextBinding)
+-                this.nextBinding = binding + 1;
+-
+             this.UBOs.add(ubo);
+         }
+ 
+-        private void parseManualUboNode(JsonElement jsonelement) {
+-            JsonObject jsonobject = GsonHelper.convertToJsonObject(jsonelement, "ManualUBO");
+-            int binding = GsonHelper.getAsInt(jsonobject, "binding");
+-            int stage = getStageFromString(GsonHelper.getAsString(jsonobject, "type"));
+-            int size = GsonHelper.getAsInt(jsonobject, "size");
+-
+-            if (binding >= this.nextBinding)
+-                this.nextBinding = binding + 1;
++        private void parseImageDescriptor(PipelineConfig.ImageDescriptorInfo info) {
++            int descriptorType = PipelineConfig.getVkSamplerDescriptorType(info.type());
+ 
+-            this.manualUBO = new ManualUBO(binding, stage, size);
++            this.imageDescriptors.add(new ImageDescriptor(info.binding(), info.type(), info.name(), info.imageIdx(), descriptorType));
+         }
+ 
+-        private void parseSamplerNode(JsonElement jsonelement) {
+-            JsonObject jsonobject = GsonHelper.convertToJsonObject(jsonelement, "Sampler");
+-            String name = GsonHelper.getAsString(jsonobject, "name");
+-
+-            int imageIdx = VTextureSelector.getTextureIdx(name);
+-            this.imageDescriptors.add(new ImageDescriptor(this.nextBinding, "sampler2D", name, imageIdx));
+-            this.nextBinding++;
+-        }
+-
+-        private void parsePushConstantNode(JsonArray jsonArray) {
++        private void parsePushConstantNode(PipelineConfig.UB ub) {
+             AlignedStruct.Builder builder = new AlignedStruct.Builder();
++            int stages = ub.stage;
+ 
+-            for (JsonElement jsonelement : jsonArray) {
+-                JsonObject jsonobject2 = GsonHelper.convertToJsonObject(jsonelement, "PushConstants");
++            for (var field : ub.uniforms) {
++                String name = field.name();
++                String type = field.type();
+ 
+-                String name = GsonHelper.getAsString(jsonobject2, "name");
+-                String type2 = GsonHelper.getAsString(jsonobject2, "type");
+-                int count = GsonHelper.getAsInt(jsonobject2, "count");
++                Uniform.Info uniformInfo = Uniform.createUniformInfo(type, name);
++                builder.addUniform(uniformInfo);
++            }
+ 
+-                Uniform.Info uniformInfo = Uniform.createUniformInfo(type2, name, count);
+-                uniformInfo.setupSupplier();
++            int size = ub.size;
+ 
+-                builder.addUniformInfo(uniformInfo);
++            if (size <= 0) {
++                size = builder.getSize();
+             }
+ 
+-            this.pushConstants = builder.buildPushConstant();
++            this.pushConstants = builder.buildPushConstant(stages, size);
++        }
++
++        public List<UBO> getUBOs() {
++            return UBOs;
++        }
++
++        public List<ImageDescriptor> getImageDescriptors() {
++            return imageDescriptors;
+         }
+ 
+-        public static int getStageFromString(String s) {
+-            return switch (s) {
+-                case "vertex" -> VK_SHADER_STAGE_VERTEX_BIT;
+-                case "fragment" -> VK_SHADER_STAGE_FRAGMENT_BIT;
+-                case "all" -> VK_SHADER_STAGE_ALL_GRAPHICS;
+-                case "compute" -> VK_SHADER_STAGE_COMPUTE_BIT;
++        public PushConstants getPushConstants() {
++            return pushConstants;
++        }
++
++        public Map<ShaderKind, String> getShadersSrc() {
++            return shadersSrc;
++        }
++
++        public GraphicsPipeline createGraphicsPipeline() {
++            // Make sure descriptor bindings are ordered
++            this.sortDescriptorLists();
++
++            return new GraphicsPipeline(this);
++        }
+ 
+-                default -> throw new RuntimeException("cannot identify type..");
+-            };
++        private void sortDescriptorLists() {
++            this.UBOs.sort(Comparator.comparingInt(UBO::getBinding));
++            this.imageDescriptors.sort(Comparator.comparingInt(ImageDescriptor::getBinding));
+         }
+     }
+ }

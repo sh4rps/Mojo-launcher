@@ -1,0 +1,25 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/mixin/render/target/RenderTargetMixin.java	2026-12-15 11:28:26.605166713 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/mixin/render/target/RenderTargetMixin.java	2026-12-15 11:27:09.816752760 +0530
+@@ -38,21 +39,9 @@
+                                                  .createRenderPass(() -> "Blit render target", gpuTextureView, OptionalInt.empty())) {
+             renderPass.setPipeline(RenderPipelines.ENTITY_OUTLINE_BLIT);
+             RenderSystem.bindDefaultUniforms(renderPass);
+-            renderPass.bindSampler("InSampler", this.colorTextureView);
++            renderPass.bindTexture("InSampler", this.colorTextureView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+             renderPass.draw(0, 3);
+         }
+     }
+ 
+-//    @Inject(method = "getColorTextureView", at = @At("HEAD"))
+-//    private void injClear(CallbackInfoReturnable<GpuTextureView> cir) {
+-//        applyClear();
+-//    }
+-//
+-//    @Unique
+-//    private void applyClear() {
+-//        VkFbo fbo = ((VkGpuTexture) this.colorTexture).getFbo(this.depthTexture);
+-//        if (fbo.needsClear()) {
+-//            fbo.bind();
+-//        }
+-//    }
+ }

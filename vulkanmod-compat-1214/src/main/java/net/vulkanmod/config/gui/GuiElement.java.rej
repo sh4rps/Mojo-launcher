@@ -1,0 +1,18 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/config/gui/GuiElement.java	2026-12-15 11:28:26.603084901 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/config/gui/GuiElement.java	2026-12-15 11:27:09.813438673 +0530
+@@ -1,13 +1,13 @@
+ package net.vulkanmod.config.gui;
+ 
+-import net.minecraft.Util;
++import net.minecraft.util.Util;
+ import net.minecraft.client.gui.ComponentPath;
+ import net.minecraft.client.gui.components.events.GuiEventListener;
+ import net.minecraft.client.gui.narration.NarratableEntry;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
+ import net.minecraft.client.gui.navigation.FocusNavigationEvent;
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+-import net.minecraft.client.input.MouseButtonEvent;
++import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+ 
+ public abstract class GuiElement implements GuiEventListener, NarratableEntry {

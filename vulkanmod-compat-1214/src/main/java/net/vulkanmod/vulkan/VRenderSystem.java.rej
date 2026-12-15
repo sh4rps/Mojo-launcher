@@ -1,0 +1,11 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/vulkan/VRenderSystem.java	2026-12-15 11:28:26.608435019 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/vulkan/VRenderSystem.java	2026-12-15 11:27:09.820093714 +0530
+@@ -148,7 +187,7 @@
+ 
+     public static void applyProjectionMatrix(GpuBufferSlice bufferSlice) {
+         long ptr = ((VkGpuBuffer) bufferSlice.buffer()).getBuffer().getDataPtr();
+-        ByteBuffer byteBuffer = MemoryUtil.memByteBuffer(ptr + bufferSlice.offset(), bufferSlice.length());
++        ByteBuffer byteBuffer = MemoryUtil.memByteBuffer(ptr + bufferSlice.offset(), (int) bufferSlice.length());
+         Matrix4f matrix4f = new Matrix4f().set(byteBuffer);
+ 
+         matrix4f.get(projectionMatrix.buffer.asFloatBuffer());

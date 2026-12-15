@@ -1,0 +1,12 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/resources/assets/vulkanmod/shaders/include/light.glsl	2026-12-15 11:28:26.610858056 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/resources/assets/vulkanmod/shaders/include/light.glsl	2026-12-15 11:27:09.821999572 +0530
+@@ -26,7 +28,8 @@
+ 
+ vec4 minecraft_mix_light_separate(vec2 light, vec4 color) {
+     vec2 lightValue = max(vec2(0.0), light);
+-    float lightAccum = min(1.0, fma((lightValue.x + lightValue.y), MINECRAFT_LIGHT_POWER, MINECRAFT_AMBIENT_LIGHT));
++//    float lightAccum = min(1.0, fma((lightValue.x + lightValue.y), MINECRAFT_LIGHT_POWER, MINECRAFT_AMBIENT_LIGHT));
++    float lightAccum = min(1.0, (lightValue.x + lightValue.y) * MINECRAFT_LIGHT_POWER + MINECRAFT_AMBIENT_LIGHT);
+     return vec4(color.rgb * lightAccum, color.a);
+ }
+ 

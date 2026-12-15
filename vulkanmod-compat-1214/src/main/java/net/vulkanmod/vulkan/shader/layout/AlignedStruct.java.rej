@@ -1,0 +1,35 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/vulkan/shader/layout/AlignedStruct.java	2026-12-15 11:28:26.609619197 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/vulkan/shader/layout/AlignedStruct.java	2026-12-15 11:27:09.821208481 +0530
+@@ -75,16 +84,28 @@
+         }
+ 
+         public UBO buildUBO(String name, int binding, int stages) {
+-            //offset is expressed in floats/ints
+-            return new UBO(name, binding, stages, this.currentOffset * 4, this.uniforms);
++           return this.buildUBO(name, binding, stages, this.currentOffset * 4);
+         }
+ 
+-        public PushConstants buildPushConstant() {
++        public UBO buildUBO(String name, int binding, int stages, int size) {
++            return new UBO(name, binding, stages, size, this.uniforms);
++        }
++
++        public PushConstants buildPushConstant(int stages) {
+             if (this.uniforms.isEmpty()) {
+                 return null;
+             }
+ 
+-            return new PushConstants(this.uniforms, this.currentOffset * 4);
++            int size = this.currentOffset * 4;
++            return this.buildPushConstant(stages, size);
++        }
++
++        public PushConstants buildPushConstant(int stages, int size) {
++            return new PushConstants(stages, this.uniforms, size);
++        }
++
++        public int getSize() {
++            return this.currentOffset * 4;
+         }
+ 
+     }

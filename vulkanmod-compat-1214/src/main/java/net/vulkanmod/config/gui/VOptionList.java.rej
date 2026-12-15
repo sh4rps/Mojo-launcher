@@ -1,0 +1,33 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/config/gui/VOptionList.java	2026-12-15 11:28:26.603133345 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/config/gui/VOptionList.java	2026-12-15 11:27:09.813507652 +0530
+@@ -2,8 +2,10 @@
+ 
+ import com.mojang.blaze3d.opengl.GlStateManager;
+ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
++import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.components.events.GuiEventListener;
+ import net.minecraft.client.input.MouseButtonEvent;
++import net.minecraft.network.chat.Component;
+ import net.minecraft.util.Mth;
+ import net.vulkanmod.config.gui.render.GuiRenderer;
+ import net.vulkanmod.config.gui.widget.OptionWidget;
+@@ -326,16 +340,19 @@
+ 
+         @Override
+         public boolean mouseClicked(MouseButtonEvent event, boolean bl) {
++            if (widget == null) return false;
+             return widget.mouseClicked(event, bl);
+         }
+ 
+         @Override
+         public boolean mouseReleased(MouseButtonEvent event) {
++            if (widget == null) return false;
+             return widget.mouseReleased(event);
+         }
+ 
+         @Override
+         public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
++            if (widget == null) return false;
+             return widget.mouseDragged(event, deltaX, deltaY);
+         }
+ 

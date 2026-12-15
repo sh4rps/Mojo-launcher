@@ -1,0 +1,187 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/vulkan/Renderer.java	2026-12-15 11:28:26.608435019 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/vulkan/Renderer.java	2026-12-15 11:27:09.820093714 +0530
+@@ -227,14 +237,6 @@
+         p.round();
+         p.push("Frame_ops");
+ 
+-        // runTick might be called recursively,
+-        // this check forces sync to avoid upload corruption
+-        if (lastReset == currentFrame) {
+-            submitUploads();
+-            waitFences();
+-        }
+-        lastReset = currentFrame;
+-
+         drawer.resetBuffers(currentFrame);
+ 
+         WorldRenderer.getInstance().uploadSections();
+@@ -345,38 +359,56 @@
+ 
+         submitFrame();
+         recordingCmds = false;
++        this.boundRenderPass = null;
++        this.boundFramebuffer = null;
+ 
+         p.pop();
+         p.push("Post_rendering");
+     }
+ 
+     private void submitFrame() {
+-        if (swapChainUpdate)
+-            return;
+-
+         try (MemoryStack stack = stackPush()) {
+             int vkResult;
+ 
+             VkSubmitInfo submitInfo = VkSubmitInfo.calloc(stack);
+             submitInfo.sType(VK_STRUCTURE_TYPE_SUBMIT_INFO);
+ 
+-            Synchronization.INSTANCE.addWaitSemaphore(imageAvailableSemaphores.get(currentFrame));
+-            var waitSemaphores = Synchronization.INSTANCE.getWaitSemaphores(stack);
+-            int waitSemaphoreCount = waitSemaphores.limit();
+-            IntBuffer waitDstStageMask = stack.mallocInt(waitSemaphoreCount);
++            // Submitted commands waited before main command buffer
++            int waitSemaphoreCount = Synchronization.INSTANCE.getWaitSemaphoreCount();
++            int totalWaitSemaphores = waitSemaphoreCount;
++
++            // Swapchain has an acquired image,
++            // the corresponding acquire operation has to be waited before running this command buffer
++            if (swapChain.isAcquired()) {
++                totalWaitSemaphores += 1;
++            }
++
++            LongBuffer waitSemaphores = stack.mallocLong(totalWaitSemaphores);
++            IntBuffer waitDstStageMask = stack.mallocInt(totalWaitSemaphores);
++
++            Synchronization.INSTANCE.getWaitSemaphores(waitSemaphores);
+ 
+-            for (int i = 0; i < waitSemaphoreCount - 1; i++) {
++            for (int i = 0; i < waitSemaphoreCount; i++) {
+                 waitDstStageMask.put(i, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
+             }
+-            // Image available semaphore mask
+-            waitDstStageMask.put(waitSemaphoreCount - 1, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
++
++            if (swapChain.isAcquired()) {
++                waitSemaphores.put(totalWaitSemaphores - 1, imageAvailableSemaphores.get(currentFrame));
++                waitDstStageMask.put(totalWaitSemaphores - 1, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
++            }
++
++            waitSemaphores.position(0);
++            waitSemaphores.limit(totalWaitSemaphores);
+ 
+             submitInfo.pWaitSemaphores(waitSemaphores);
+             submitInfo.waitSemaphoreCount(waitSemaphores.limit());
+             submitInfo.pWaitDstStageMask(waitDstStageMask);
+-            submitInfo.pSignalSemaphores(stack.longs(renderFinishedSemaphores.get(currentFrame)));
+             submitInfo.pCommandBuffers(stack.pointers(currentCmdBuffer));
+ 
++            if (swapChain.isAcquired()) {
++                submitInfo.pSignalSemaphores(stack.longs(renderFinishedSemaphores.get(imageIndex)));
++            }
++
+             vkResetFences(device, inFlightFences.get(currentFrame));
+ 
+             if ((vkResult = vkQueueSubmit(DeviceManager.getGraphicsQueue().vkQueue(), submitInfo, inFlightFences.get(currentFrame))) != VK_SUCCESS) {
+@@ -384,29 +416,39 @@
+                 throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)));
+             }
+ 
+-            VkPresentInfoKHR presentInfo = VkPresentInfoKHR.calloc(stack);
+-            presentInfo.sType(VK_STRUCTURE_TYPE_PRESENT_INFO_KHR);
+-
+-            presentInfo.pWaitSemaphores(stack.longs(renderFinishedSemaphores.get(currentFrame)));
+-
+-            presentInfo.swapchainCount(1);
+-            presentInfo.pSwapchains(stack.longs(swapChain.getId()));
+-
+-            presentInfo.pImageIndices(stack.ints(imageIndex));
+-
+-            vkResult = vkQueuePresentKHR(DeviceManager.getPresentQueue().vkQueue(), presentInfo);
++            // Semaphore waited command buffers will be reset right after waiting this command buffer's fence
++            Synchronization.INSTANCE.scheduleCbReset();
+ 
+-            if (vkResult == VK_ERROR_OUT_OF_DATE_KHR || vkResult == VK_SUBOPTIMAL_KHR || swapChainUpdate) {
+-                swapChainUpdate = true;
+-                return;
+-            } else if (vkResult != VK_SUCCESS) {
+-                throw new RuntimeException("Failed to present rendered frame: %s".formatted(VkResult.decode(vkResult)));
++            if (swapChain.isAcquired()) {
++                VkPresentInfoKHR presentInfo = VkPresentInfoKHR.calloc(stack);
++                presentInfo.sType(VK_STRUCTURE_TYPE_PRESENT_INFO_KHR);
++
++                presentInfo.pWaitSemaphores(stack.longs(renderFinishedSemaphores.get(imageIndex)));
++
++                presentInfo.swapchainCount(1);
++                presentInfo.pSwapchains(stack.longs(swapChain.getId()));
++
++                presentInfo.pImageIndices(stack.ints(imageIndex));
++
++                vkResult = vkQueuePresentKHR(DeviceManager.getPresentQueue().vkQueue(), presentInfo);
++
++                if (vkResult == -1000000000 /* VK_ERROR_SURFACE_LOST_KHR */) {
++                    surfaceLost = true;
++                    swapChainUpdate = true;
++                    swapChain.setAcquired(false);
++                    return;
++                } else if (vkResult == VK_ERROR_OUT_OF_DATE_KHR || vkResult == VK_SUBOPTIMAL_KHR || swapChainUpdate) {
++                    swapChainUpdate = true;
++                    return;
++                } else if (vkResult != VK_SUCCESS) {
++                    throw new RuntimeException("Failed to present rendered frame: %s".formatted(VkResult.decode(vkResult)));
++                }
+             }
+ 
+-            // Semaphore waited command buffers will be reset right after waiting this command buffer's fence
+-            Synchronization.INSTANCE.scheduleCbReset();
++            Vulkan.getStagingBuffers().endFrame(currentFrame);
+ 
+             currentFrame = (currentFrame + 1) % framesNum;
++            swapChain.setAcquired(false);
+         }
+     }
+ 
+@@ -428,11 +470,28 @@
+ 
+             submitInfo.pCommandBuffers(stack.pointers(currentCmdBuffer));
+ 
+-            vkResetFences(device, inFlightFences.get(currentFrame));
++            int waitSemaphoreCount = Synchronization.INSTANCE.getWaitSemaphoreCount();
++
++            LongBuffer waitSemaphores = stack.mallocLong(waitSemaphoreCount);
++            IntBuffer waitDstStageMask = stack.mallocInt(waitSemaphoreCount);
++
++            Synchronization.INSTANCE.getWaitSemaphores(waitSemaphores);
++
++            for (int i = 0; i < waitSemaphoreCount; i++) {
++                waitDstStageMask.put(i, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
++            }
++
++            waitSemaphores.position(0);
++            waitSemaphores.limit(waitSemaphoreCount);
++
++            submitInfo.pWaitSemaphores(waitSemaphores);
++            submitInfo.waitSemaphoreCount(waitSemaphores.limit());
++            submitInfo.pWaitDstStageMask(waitDstStageMask);
+ 
+             submitUploads();
+             waitFences();
+ 
++            vkResetFences(device, inFlightFences.get(currentFrame));
+             if ((vkResult = vkQueueSubmit(DeviceManager.getGraphicsQueue().vkQueue(), submitInfo, inFlightFences.get(currentFrame))) != VK_SUCCESS) {
+                 vkResetFences(device, inFlightFences.get(currentFrame));
+                 throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)));
+@@ -728,11 +822,11 @@
+     }
+ 
+     public static void clearAttachments(int attachments, int width, int height) {
+-        clearAttachments(INSTANCE.currentCmdBuffer, attachments, width ,height);
++        clearAttachments(INSTANCE.currentCmdBuffer, attachments, width , height);
+     }
+ 
+     public static void clearAttachments(int attachments, int x, int y, int width, int height) {
+-        clearAttachments(INSTANCE.currentCmdBuffer, attachments, x, y, width ,height);
++        clearAttachments(INSTANCE.currentCmdBuffer, attachments, x, y, width , height);
+     }
+ 
+     public static void clearAttachments(VkCommandBuffer commandBuffer, int attachments, int width, int height) {

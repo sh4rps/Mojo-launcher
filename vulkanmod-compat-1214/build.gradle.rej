@@ -1,0 +1,9 @@
+--- /tmp/vmwork/pristine-1.21.11/build.gradle	2026-12-15 11:28:26.602521238 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/build.gradle	2026-12-15 11:27:09.812801070 +0530
+@@ -1,5 +1,5 @@
+ plugins {
+-	id 'fabric-loom' version '1.12-SNAPSHOT'
++	id 'fabric-loom' version '1.14-SNAPSHOT'
+ 	id 'maven-publish'
+ }
+ 

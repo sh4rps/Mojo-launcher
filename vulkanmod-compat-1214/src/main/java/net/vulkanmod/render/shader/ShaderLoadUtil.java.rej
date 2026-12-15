@@ -1,0 +1,136 @@
+--- /tmp/vmwork/pristine-1.21.11/src/main/java/net/vulkanmod/render/shader/ShaderLoadUtil.java	2026-12-15 11:28:26.607979577 +0530
++++ /home/claude/mojo-launcher/vulkanmod-compat/src/main/java/net/vulkanmod/render/shader/ShaderLoadUtil.java	2026-12-15 11:27:09.819695448 +0530
+@@ -16,49 +15,39 @@
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.nio.file.Paths;
+-import java.util.HashSet;
+-import java.util.Map;
++import java.util.List;
+ import java.util.Set;
+ 
+ public abstract class ShaderLoadUtil {
+ 
+-    private static final String RESOURCES_PATH = SPIRVUtils.class.getResource("/assets/vulkanmod").toExternalForm();
++    public static final String RESOURCES_PATH = SpirvCompiler.class.getResource("/assets/vulkanmod").toExternalForm();
++    public static final String SHADERS_PATH = "%s/shaders/".formatted(RESOURCES_PATH);
+ 
+-    public static final Set<String> REMAPPED_SHADERS = Sets.newHashSet("core/screenquad.vsh","core/rendertype_item_entity_translucent_cull.vsh");
++    public static final Set<String> REMAPPED_SHADERS = Sets.newHashSet("core/screenquad.vsh",
++                                                                       "core/rendertype_item_entity_translucent_cull.vsh",
++                                                                       "core/animate_sprite.vsh",
++                                                                       "core/animate_sprite_blit.fsh");
+ 
+-    public static void loadShaders(Pipeline.Builder pipelineBuilder, JsonObject config, String configName, String path) {
+-        String vertexShader = config.has("vertex") ? config.get("vertex").getAsString() : configName;
+-        String fragmentShader = config.has("fragment") ? config.get("fragment").getAsString() : configName;
+-
+-        vertexShader = removeNameSpace(vertexShader);
+-        fragmentShader = removeNameSpace(fragmentShader);
+-
+-        vertexShader = getFileName(vertexShader);
+-        fragmentShader = getFileName(fragmentShader);
+-
+-        loadShader(pipelineBuilder, configName, path, vertexShader, SPIRVUtils.ShaderKind.VERTEX_SHADER);
+-        loadShader(pipelineBuilder, configName, path, fragmentShader, SPIRVUtils.ShaderKind.FRAGMENT_SHADER);
++    public static String resolveShaderPath(String path) {
++        return resolveShaderPath(SHADERS_PATH, path);
+     }
+ 
+-    public static void loadShader(Pipeline.Builder pipelineBuilder, String configName, String path, SPIRVUtils.ShaderKind type) {
+-        String[] splitPath = splitPath(path);
+-        String shaderName = splitPath[1];
+-        String subPath = splitPath[0];
+-
+-        loadShader(pipelineBuilder, configName, subPath, shaderName, type);
++    public static String resolveShaderPath(String shaderPath, String path) {
++        return "%s%s".formatted(shaderPath, path);
+     }
+ 
+-    public static void loadShader(Pipeline.Builder pipelineBuilder, String configName, String path, String shaderName, SPIRVUtils.ShaderKind type) {
+-        String basePath = "%s/shaders/%s".formatted(RESOURCES_PATH, path);
+-
+-        String source = getShaderSource(basePath, configName, shaderName, type);
++    public static String loadShader(String path, String shaderName) {
++        return loadShader(path, shaderName, null);
++    }
+ 
+-        SPIRVUtils.SPIRV spirv = SPIRVUtils.compileShader(shaderName, source, type);
++    public static String loadShader(String path, String shaderName, List<String> defines) {
++        String source = getShaderSource(path, shaderName);
+ 
+-        switch (type) {
+-            case VERTEX_SHADER -> pipelineBuilder.setVertShaderSPIRV(spirv);
+-            case FRAGMENT_SHADER -> pipelineBuilder.setFragShaderSPIRV(spirv);
++        if (defines != null && !defines.isEmpty()) {
++            source = injectDefines(source, defines);
+         }
++
++        return source;
+     }
+ 
+     public static String getConfigFilePath(String path, String rendertype) {
+@@ -116,7 +105,7 @@
+ 
+     }
+ 
+-    public static String getShaderSource(ResourceLocation resourceLocation, ShaderType type) {
++    public static String getShaderSource(Identifier resourceLocation, ShaderType type) {
+         String shaderExtension = switch (type) {
+             case VERTEX -> ".vsh";
+             case FRAGMENT -> ".fsh";
+@@ -172,14 +166,37 @@
+         }
+     }
+ 
+-    public static String getShaderSource(String basePath, String rendertype, String shaderName, SPIRVUtils.ShaderKind type) {
++    public static String getShaderSource(String path, String shaderName) {
++        String shaderFile = "%s/%s".formatted(path, shaderName);
++
++        InputStream stream;
++        try {
++            stream = getInputStream(shaderFile);
++
++            if (stream == null) {
++                return null;
++            }
++
++            String source = IOUtils.toString(new BufferedReader(new InputStreamReader(stream)));
++            stream.close();
++
++            return source;
++        } catch (Throwable e) {
++            throw new RuntimeException(e);
++        }
++    }
++
++    public static String getShaderSource(String path, String configName, String shaderName, SpirvCompiler.ShaderKind type) {
+         String shaderExtension = switch (type) {
+             case VERTEX_SHADER -> ".vsh";
+             case FRAGMENT_SHADER -> ".fsh";
++            case COMPUTE_SHADER -> ".comp";
+             default -> throw new UnsupportedOperationException("shader type %s unsupported");
+         };
+ 
+-        String shaderPath = "/%s/%s".formatted(rendertype, rendertype);
++        String basePath = path;
++
++        String shaderPath = "/%s/%s".formatted(configName, configName);
+         String shaderFile = "%s%s%s".formatted(basePath, shaderPath, shaderExtension);
+ 
+         InputStream stream;
+@@ -187,7 +204,13 @@
+             stream = getInputStream(shaderFile);
+ 
+             if (stream == null) {
+-                shaderPath = "/%s/%s".formatted(rendertype, shaderName);
++                shaderPath = "/%s".formatted(shaderName);
++                shaderFile = "%s%s%s".formatted(basePath, shaderPath, shaderExtension);
++                stream = getInputStream(shaderFile);
++            }
++
++            if (stream == null) {
++                shaderPath = "/%s/%s".formatted(configName, shaderName);
+                 shaderFile = "%s%s%s".formatted(basePath, shaderPath, shaderExtension);
+                 stream = getInputStream(shaderFile);
+             }

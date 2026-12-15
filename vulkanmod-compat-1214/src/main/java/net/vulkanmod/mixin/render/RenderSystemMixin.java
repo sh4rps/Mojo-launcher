@@ -1,0 +1,284 @@
+package net.vulkanmod.mixin.render;
+
+import com.mojang.blaze3d.shaders.ShaderSource;
+import com.mojang.blaze3d.systems.GpuDevice;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.systems.SamplerCache;
+import com.mojang.blaze3d.vertex.*;
+import net.minecraft.client.renderer.DynamicUniforms;
+import net.vulkanmod.render.engine.VkGpuDevice;
+import net.vulkanmod.vulkan.Renderer;
+import net.vulkanmod.vulkan.VRenderSystem;
+import org.jetbrains.annotations.Nullable;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Overwrite;
+import org.spongepowered.asm.mixin.Shadow;
+
+import static com.mojang.blaze3d.systems.RenderSystem.*;
+
+@Mixin(RenderSystem.class)
+public abstract class RenderSystemMixin {
+    @Shadow private static @Nullable Thread renderThread;
+
+    @Shadow private static @Nullable GpuDevice DEVICE;
+    @Shadow private static @Nullable DynamicUniforms dynamicUniforms;
+    @Shadow private static SamplerCache samplerCache;
+    @Shadow private static String apiDescription;
+
+    @Overwrite(remap = false)
+    public static void initRenderer(long l, int i, boolean bl, ShaderSource shaderSource, boolean bl2) {
+        renderThread.setPriority(Thread.NORM_PRIORITY + 2);
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void setupDefaultState(int x, int y, int width, int height) { }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void enableColorLogicOp() {
+        assertOnRenderThread();
+        VRenderSystem.enableColorLogicOp();
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void disableColorLogicOp() {
+        assertOnRenderThread();
+        VRenderSystem.disableColorLogicOp();
+    }
+
+        dynamicUniforms = new DynamicUniforms();
+        samplerCache.initialize();
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void colorMask(boolean red, boolean green, boolean blue, boolean alpha) {
+        VRenderSystem.colorMask(red, green, blue, alpha);
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void blendEquation(int i) {
+        assertOnRenderThread();
+        //TODO
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void enableBlend() {
+        VRenderSystem.enableBlend();
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void disableBlend() {
+        VRenderSystem.disableBlend();
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void blendFunc(GlStateManager.SourceFactor sourceFactor, GlStateManager.DestFactor destFactor) {
+        VRenderSystem.blendFunc(sourceFactor, destFactor);
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void blendFunc(int srcFactor, int dstFactor) {
+        VRenderSystem.blendFunc(srcFactor, dstFactor);
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void blendFuncSeparate(GlStateManager.SourceFactor p_69417_, GlStateManager.DestFactor p_69418_, GlStateManager.SourceFactor p_69419_, GlStateManager.DestFactor p_69420_) {
+        VRenderSystem.blendFuncSeparate(p_69417_, p_69418_, p_69419_, p_69420_);
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void blendFuncSeparate(int srcFactorRGB, int dstFactorRGB, int srcFactorAlpha, int dstFactorAlpha) {
+        VRenderSystem.blendFuncSeparate(srcFactorRGB, dstFactorRGB, srcFactorAlpha, dstFactorAlpha);
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void enableCull() {
+        assertOnRenderThread();
+        VRenderSystem.enableCull();
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void disableCull() {
+        assertOnRenderThread();
+        VRenderSystem.disableCull();
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void polygonMode(final int face, final int mode) {
+        assertOnRenderThread();
+        VRenderSystem.setPolygonModeGL(mode);
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void enablePolygonOffset() {
+        assertOnRenderThread();
+        VRenderSystem.enablePolygonOffset();
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void disablePolygonOffset() {
+        assertOnRenderThread();
+        VRenderSystem.disablePolygonOffset();
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void polygonOffset(float factor, float units) {
+        assertOnRenderThread();
+        VRenderSystem.polygonOffset(factor, units);
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void setShaderLights(Vector3f dir0, Vector3f dir1) {
+        shaderLightDirections[0] = dir0;
+        shaderLightDirections[1] = dir1;
+
+        VRenderSystem.lightDirection0.buffer.putFloat(0, dir0.x());
+        VRenderSystem.lightDirection0.buffer.putFloat(4, dir0.y());
+        VRenderSystem.lightDirection0.buffer.putFloat(8, dir0.z());
+
+        VRenderSystem.lightDirection1.buffer.putFloat(0, dir1.x());
+        VRenderSystem.lightDirection1.buffer.putFloat(4, dir1.y());
+        VRenderSystem.lightDirection1.buffer.putFloat(8, dir1.z());
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void setShaderColor(float r, float g, float b, float a) {
+        shaderColor[0] = r;
+        shaderColor[1] = g;
+        shaderColor[2] = b;
+        shaderColor[3] = a;
+
+        VRenderSystem.setShaderColor(r, g, b, a);
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void setShaderFog(FogParameters fogParameters) {
+        assertOnRenderThread();
+        shaderFog = fogParameters;
+
+        VRenderSystem.setShaderFogColor(fogParameters.red(), fogParameters.green(), fogParameters.blue(), fogParameters.alpha());
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void setProjectionMatrix(Matrix4f projectionMatrix, ProjectionType projectionType) {
+        Matrix4f matrix4f = new Matrix4f(projectionMatrix);
+        RenderSystemMixin.projectionMatrix = matrix4f;
+        RenderSystemMixin.projectionType = projectionType;
+
+        VRenderSystem.applyProjectionMatrix(matrix4f);
+        VRenderSystem.calculateMVP();
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void setTextureMatrix(Matrix4f matrix4f) {
+        Matrix4f matrix4f2 = new Matrix4f(matrix4f);
+        if (!RenderSystem.isOnRenderThread()) {
+            RenderSystem.recordRenderCall(() -> {
+                textureMatrix = matrix4f2;
+                VRenderSystem.setTextureMatrix(matrix4f);
+            });
+        } else {
+            textureMatrix = matrix4f2;
+            VRenderSystem.setTextureMatrix(matrix4f);
+        }
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void resetTextureMatrix() {
+        if (!RenderSystem.isOnRenderThread()) {
+            RenderSystem.recordRenderCall(() -> textureMatrix.identity());
+        } else {
+            textureMatrix.identity();
+            VRenderSystem.setTextureMatrix(textureMatrix);
+        }
+    }
+
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void restoreProjectionMatrix() {
+        projectionMatrix = savedProjectionMatrix;
+        projectionType = savedProjectionType;
+
+        VRenderSystem.applyProjectionMatrix(projectionMatrix);
+        VRenderSystem.calculateMVP();
+    }
+
+    /**
+     * @author
+     */
+    @Overwrite(remap = false)
+    public static void texParameter(int target, int pname, int param) {
+        GlTexture.texParameteri(target, pname, param);
+    }
+}
