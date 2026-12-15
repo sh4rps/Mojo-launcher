@@ -1,10 +1,8 @@
 package net.vulkanmod.vulkan.pass;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
-import net.vulkanmod.render.engine.VkGpuDevice;
-import net.vulkanmod.render.engine.VkGpuTexture;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import net.minecraft.client.Minecraft;
+import net.vulkanmod.gl.VkGlTexture;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.framebuffer.Framebuffer;
 import net.vulkanmod.vulkan.framebuffer.RenderPass;
@@ -14,8 +12,7 @@ import net.vulkanmod.vulkan.texture.VulkanImage;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkRect2D;
-
-import java.util.function.IntSupplier;
+import org.lwjgl.vulkan.VkViewport;
 
 import static org.lwjgl.vulkan.KHRSwapchain.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 import static org.lwjgl.vulkan.VK10.*;
@@ -26,44 +23,20 @@ public class DefaultMainPass implements MainPass {
         return new DefaultMainPass();
     }
 
-    private Framebuffer mainFramebuffer;
+    private RenderTarget mainTarget;
+    private final Framebuffer mainFramebuffer;
 
     private RenderPass mainRenderPass;
     private RenderPass auxRenderPass;
 
-    private GpuTexture[] colorAttachmentTextures;
-    private GpuTextureView[] colorAttachmentTextureViews;
-    IntSupplier imageIdxSupplier;
-    private GpuTexture depthAttachmentTexture;
+    private VkGlTexture[] colorAttachmentTextures;
 
     DefaultMainPass() {
-        createResources();
-    }
-
-    private void createResources() {
-        if (this.mainFramebuffer != null) {
-            if (this.mainFramebuffer != Renderer.getInstance()
-                                                .getSwapChain()) {
-                this.mainFramebuffer.cleanUp(true);
-            }
-
-            this.mainRenderPass.cleanUp();
-            this.auxRenderPass.cleanUp();
-        }
-
-        Framebuffer framebuffer;
-        if (Renderer.getInstance().getSwapChain().hasImages()) {
-            framebuffer = Renderer.getInstance().getSwapChain();
-        }
-        else {
-            framebuffer = Framebuffer.builder(10, 10, 1, true)
-                                     .build();
-        }
-
-        this.mainFramebuffer = framebuffer;
+        this.mainTarget = Minecraft.getInstance().getMainRenderTarget();
+        this.mainFramebuffer = Renderer.getInstance().getSwapChain();
 
         createRenderPasses();
-        createAttachmentTextures();
+        createSwapChainTextures();
     }
 
     private void createRenderPasses() {
@@ -85,14 +58,15 @@ public class DefaultMainPass implements MainPass {
 
     @Override
     public void begin(VkCommandBuffer commandBuffer, MemoryStack stack) {
-        Framebuffer framebuffer = this.mainFramebuffer;
+        SwapChain framebuffer = Renderer.getInstance().getSwapChain();
 
         VulkanImage colorAttachment = framebuffer.getColorAttachment();
         colorAttachment.transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
-        Renderer.getInstance().beginRenderPass(this.mainRenderPass, framebuffer);
+        framebuffer.beginRenderPass(commandBuffer, this.mainRenderPass, stack);
 
-        Renderer.setViewport(0, 0, framebuffer.getWidth(), framebuffer.getHeight(), stack);
+        VkViewport.Buffer pViewport = framebuffer.viewport(stack);
+        vkCmdSetViewport(commandBuffer, 0, pViewport);
 
         VkRect2D.Buffer pScissor = framebuffer.scissor(stack);
         vkCmdSetScissor(commandBuffer, 0, pScissor);
@@ -102,10 +76,9 @@ public class DefaultMainPass implements MainPass {
     public void end(VkCommandBuffer commandBuffer) {
         Renderer.getInstance().endRenderPass(commandBuffer);
 
-        if (this.mainFramebuffer == Renderer.getInstance().getSwapChain()) {
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                this.mainFramebuffer.getColorAttachment().transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-            }
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            SwapChain framebuffer = Renderer.getInstance().getSwapChain();
+            framebuffer.getColorAttachment().transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
         }
 
         int result = vkEndCommandBuffer(commandBuffer);
@@ -122,10 +95,11 @@ public class DefaultMainPass implements MainPass {
 
     @Override
     public void onResize() {
-        createResources();
+        this.createSwapChainTextures();
     }
 
     public void rebindMainTarget() {
+        SwapChain swapChain = Renderer.getInstance().getSwapChain();
         VkCommandBuffer commandBuffer = Renderer.getCommandBuffer();
 
         // Do not rebind if the framebuffer is already bound
@@ -134,11 +108,16 @@ public class DefaultMainPass implements MainPass {
             return;
 
         Renderer.getInstance().endRenderPass(commandBuffer);
-        Renderer.getInstance().beginRenderPass(this.auxRenderPass, this.mainFramebuffer);
+
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            swapChain.beginRenderPass(commandBuffer, this.auxRenderPass, stack);
+        }
+
     }
 
     @Override
     public void bindAsTexture() {
+        SwapChain swapChain = Renderer.getInstance().getSwapChain();
         VkCommandBuffer commandBuffer = Renderer.getCommandBuffer();
 
         // Check if render pass is using the framebuffer
@@ -147,65 +126,29 @@ public class DefaultMainPass implements MainPass {
             Renderer.getInstance().endRenderPass(commandBuffer);
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            this.mainFramebuffer.getColorAttachment().transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            swapChain.getColorAttachment().transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         }
 
-        VTextureSelector.bindTexture(this.mainFramebuffer.getColorAttachment());
+        VTextureSelector.bindTexture(swapChain.getColorAttachment());
     }
 
     @Override
-    public Framebuffer getMainFramebuffer() {
-        return mainFramebuffer;
+    public VkGlTexture getColorAttachment() {
+        return this.colorAttachmentTextures[Renderer.getCurrentImage()];
     }
 
-    @Override
-    public GpuTexture getColorAttachment() {
-        return this.colorAttachmentTextures[this.imageIdxSupplier.getAsInt()];
-    }
-
-    @Override
-    public GpuTextureView getColorAttachmentView() {
-        return this.colorAttachmentTextureViews[this.imageIdxSupplier.getAsInt()];
-    }
-
-    @Override
-    public GpuTexture getDepthAttachment() {
-        return this.depthAttachmentTexture;
-    }
-
-    private void createAttachmentTextures() {
-        VkGpuDevice device = (VkGpuDevice) RenderSystem.getDevice();
-
+    private void createSwapChainTextures() {
         SwapChain swapChain = Renderer.getInstance().getSwapChain();
-        if (this.mainFramebuffer == swapChain) {
-            var swapChainImages = swapChain.getImages();
+        var swapChainImages = swapChain.getImages();
+        int imageCount = swapChainImages.size();
+        this.colorAttachmentTextures = new VkGlTexture[imageCount];
 
-            int imageCount = swapChainImages.size();
-            this.colorAttachmentTextures = new GpuTexture[imageCount];
-            this.colorAttachmentTextureViews = new GpuTextureView[imageCount];
-
-            for (int i = 0; i < imageCount; ++i) {
-                VkGpuTexture attachmentTexture = device.gpuTextureFromVulkanImage(swapChainImages.get(i));
-                GpuTextureView attachmentTextureView = device.createTextureView(attachmentTexture);
-                this.colorAttachmentTextures[i] = attachmentTexture;
-                this.colorAttachmentTextureViews[i] = attachmentTextureView;
-            }
-
-            this.imageIdxSupplier = Renderer::getCurrentImage;
+        for (int i = 0; i < swapChainImages.size(); i++) {
+            int id = VkGlTexture.genTextureId();
+            VkGlTexture glTexture = VkGlTexture.getTexture(id);
+            VkGlTexture.bindIdToImage(id, swapChainImages.get(i));
+            this.colorAttachmentTextures[i] = glTexture;
         }
-        else {
-            this.colorAttachmentTextures = new GpuTexture[1];
-            this.colorAttachmentTextureViews = new GpuTextureView[1];
-
-            VkGpuTexture attachmentTexture = device.gpuTextureFromVulkanImage(this.mainFramebuffer.getColorAttachment());
-            GpuTextureView attachmentTextureView = device.createTextureView(attachmentTexture);
-            this.colorAttachmentTextures[0] = attachmentTexture;
-            this.colorAttachmentTextureViews[0] = attachmentTextureView;
-
-            // Always return idx 0 as there's only 1 image
-            this.imageIdxSupplier = () -> 0;
-        }
-
-        this.depthAttachmentTexture = device.gpuTextureFromVulkanImage(this.mainFramebuffer.getDepthAttachment());
     }
+
 }

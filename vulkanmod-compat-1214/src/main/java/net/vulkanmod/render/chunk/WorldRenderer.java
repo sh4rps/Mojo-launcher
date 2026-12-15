@@ -1,26 +1,20 @@
 package net.vulkanmod.render.chunk;
 
 import com.google.common.collect.Sets;
-import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.SheetedDecalTextureGenerator;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexMultiConsumer;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.TextureFilteringMethod;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderBuffers;
-import net.minecraft.client.renderer.SubmitNodeStorage;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
-import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
-import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
-import net.minecraft.client.renderer.state.LevelRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.TextureAtlas;
-import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.resources.model.ModelBakery;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.BlockDestructionProgress;
@@ -31,13 +25,12 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.vulkanmod.Initializer;
-import net.vulkanmod.render.shader.PipelineManager;
+import net.vulkanmod.render.PipelineManager;
 import net.vulkanmod.render.chunk.buffer.DrawBuffers;
 import net.vulkanmod.render.chunk.build.RenderRegionBuilder;
 import net.vulkanmod.render.chunk.build.task.TaskDispatcher;
 import net.vulkanmod.render.chunk.build.task.ChunkTask;
 import net.vulkanmod.render.chunk.graph.SectionGraph;
-import net.vulkanmod.render.engine.VkGpuTexture;
 import net.vulkanmod.render.profiling.BuildTimeProfiler;
 import net.vulkanmod.render.profiling.Profiler;
 import net.vulkanmod.render.vertex.TerrainRenderType;
@@ -48,12 +41,9 @@ import net.vulkanmod.vulkan.memory.buffer.IndexBuffer;
 import net.vulkanmod.vulkan.memory.buffer.IndirectBuffer;
 import net.vulkanmod.vulkan.memory.MemoryTypes;
 import net.vulkanmod.vulkan.shader.GraphicsPipeline;
-import net.vulkanmod.vulkan.shader.descriptor.UBO;
-import net.vulkanmod.vulkan.texture.SamplerManager;
 import net.vulkanmod.vulkan.texture.VTextureSelector;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
-import org.joml.Vector3d;
 import org.lwjgl.opengl.GL11;
 
 import java.util.*;
@@ -61,34 +51,12 @@ import java.util.*;
 public class WorldRenderer {
     private static WorldRenderer INSTANCE;
 
-    public static WorldRenderer init(EntityRenderDispatcher entityRenderDispatcher,
-                                     BlockEntityRenderDispatcher blockEntityRenderDispatcher,
-                                     RenderBuffers renderBuffers,
-                                     LevelRenderState levelRenderState,
-                                     FeatureRenderDispatcher featureRenderDispatcher)
-    {
-        if (INSTANCE != null) {
-            return INSTANCE;
-        }
-        else {
-            return INSTANCE = new WorldRenderer(entityRenderDispatcher, blockEntityRenderDispatcher, renderBuffers, levelRenderState, featureRenderDispatcher);
-        }
-    }
-
-    public RenderRegionBuilder renderRegionCache;
-
     private final Minecraft minecraft;
     private ClientLevel level;
     private int renderDistance;
     private final RenderBuffers renderBuffers;
 
-    private final EntityRenderDispatcher entityRenderDispatcher;
-    private final BlockEntityRenderDispatcher blockEntityRenderDispatcher;
-    private final LevelRenderState levelRenderState;
-    private final FeatureRenderDispatcher featureRenderDispatcher;
-
-    private float partialTick;
-    private final Vector3d cameraPos = new Vector3d();
+    private Vec3 cameraPos;
     private int lastCameraSectionX;
     private int lastCameraSectionY;
     private int lastCameraSectionZ;
@@ -113,26 +81,15 @@ public class WorldRenderer {
 
     IndirectBuffer[] indirectBuffers;
 
-    private long terrainSampler;
+    public RenderRegionBuilder renderRegionCache;
 
     private final List<Runnable> onAllChangedCallbacks = new ObjectArrayList<>();
 
-    private WorldRenderer(EntityRenderDispatcher entityRenderDispatcher,
-                          BlockEntityRenderDispatcher blockEntityRenderDispatcher,
-                          RenderBuffers renderBuffers,
-                          LevelRenderState levelRenderState,
-                          FeatureRenderDispatcher featureRenderDispatcher)
-    {
+    private WorldRenderer(RenderBuffers renderBuffers) {
         this.minecraft = Minecraft.getInstance();
         this.renderBuffers = renderBuffers;
-        this.entityRenderDispatcher = entityRenderDispatcher;
-        this.blockEntityRenderDispatcher = blockEntityRenderDispatcher;
-        this.levelRenderState = levelRenderState;
-        this.featureRenderDispatcher = featureRenderDispatcher;
-
         this.renderRegionCache = new RenderRegionBuilder();
         this.taskDispatcher = new TaskDispatcher();
-
         ChunkTask.setTaskDispatcher(this.taskDispatcher);
         allocateIndirectBuffers();
         TerrainRenderType.updateMapping();
@@ -154,6 +111,25 @@ public class WorldRenderer {
         }
     }
 
+    public static WorldRenderer init(RenderBuffers renderBuffers) {
+        if (INSTANCE != null)
+            return INSTANCE;
+        else
+            return INSTANCE = new WorldRenderer(renderBuffers);
+    }
+
+    public static WorldRenderer getInstance() {
+        return INSTANCE;
+    }
+
+    public static ClientLevel getLevel() {
+        return INSTANCE.level;
+    }
+
+    public static Vec3 getCameraPos() {
+        return INSTANCE.cameraPos;
+    }
+
     private void benchCallback() {
         BuildTimeProfiler.runBench(this.graphNeedsUpdate || !this.taskDispatcher.isIdle());
     }
@@ -166,8 +142,7 @@ public class WorldRenderer {
 
         benchCallback();
 
-        Vec3 camPos = camera.position();
-        this.cameraPos.set(camPos.x(), camPos.y(), camPos.z());
+        this.cameraPos = camera.getPosition();
         if (this.minecraft.options.getEffectiveRenderDistance() != this.renderDistance) {
             this.allChanged();
         }
@@ -197,8 +172,8 @@ public class WorldRenderer {
         mcProfiler.popPush("update");
 
         boolean cameraMoved = false;
-        float d_xRot = Math.abs(camera.xRot() - this.lastCamRotX);
-        float d_yRot = Math.abs(camera.yRot() - this.lastCamRotY);
+        float d_xRot = Math.abs(camera.getXRot() - this.lastCamRotX);
+        float d_yRot = Math.abs(camera.getYRot() - this.lastCamRotY);
         cameraMoved |= d_xRot > 2.0f || d_yRot > 2.0f;
 
         cameraMoved |= cameraX != this.lastCameraX || cameraY != this.lastCameraY || cameraZ != this.lastCameraZ;
@@ -208,13 +183,13 @@ public class WorldRenderer {
             //Debug
 //            this.graphNeedsUpdate = true;
 
-            if (this.graphNeedsUpdate()) {
+            if (this.graphNeedsUpdate) {
                 this.graphNeedsUpdate = false;
                 this.lastCameraX = cameraX;
                 this.lastCameraY = cameraY;
                 this.lastCameraZ = cameraZ;
-                this.lastCamRotX = camera.xRot();
-                this.lastCamRotY = camera.yRot();
+                this.lastCamRotX = camera.getXRot();
+                this.lastCamRotY = camera.getYRot();
 
                 this.sectionGraph.update(camera, frustum, spectator);
             }
@@ -317,121 +292,67 @@ public class WorldRenderer {
         this.onAllChangedCallbacks.clear();
     }
 
-    public void renderSectionLayer(TerrainRenderType renderType, double camX, double camY, double camZ, Matrix4f modelView, Matrix4f projection) {
-        Renderer.getInstance().getMainPass().rebindMainTarget();
+    public void renderSectionLayer(RenderType renderType, double camX, double camY, double camZ, Matrix4f modelView, Matrix4f projection) {
+        TerrainRenderType terrainRenderType = TerrainRenderType.get(renderType);
+        renderType.setupRenderState();
 
         this.sortTranslucentSections(camX, camY, camZ);
 
         ProfilerFiller mcProfiler = net.minecraft.util.profiling.Profiler.get();
         Zone zone = mcProfiler.zone(() -> "render_" + renderType);
 
-        final boolean isTranslucent = renderType == TerrainRenderType.TRANSLUCENT;
+        final boolean isTranslucent = terrainRenderType == TerrainRenderType.TRANSLUCENT;
         final boolean indirectDraw = Initializer.CONFIG.indirectDraw;
-
-        if (!isTranslucent) {
-            GlStateManager._disableBlend();
-        } else {
-            GlStateManager._enableBlend();
-            VRenderSystem.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        }
-
-        VRenderSystem.enableCull();
-        VRenderSystem.glDepthFun(GL11.GL_LEQUAL);
-
-        GlStateManager._enableDepthTest();
-        GlStateManager._depthMask(true);
-
-        GlStateManager._colorMask(true, true, true, true);
-        GlStateManager._disablePolygonOffset();
-        VRenderSystem.setPolygonModeGL(GL11.GL_FILL);
 
         VRenderSystem.applyMVP(modelView, projection);
         VRenderSystem.setPrimitiveTopologyGL(GL11.GL_TRIANGLES);
 
-        Renderer.pushDebugSection("Terrain_" + renderType);
-
         Renderer renderer = Renderer.getInstance();
-        GraphicsPipeline pipeline = PipelineManager.getTerrainShader(renderType);
+        GraphicsPipeline pipeline = PipelineManager.getTerrainShader(terrainRenderType);
         renderer.bindGraphicsPipeline(pipeline);
 
-        TextureManager textureManager = Minecraft.getInstance().getTextureManager();
-        AbstractTexture atlasTexture = textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS);
-        var texView = atlasTexture.getTextureView();
-        boolean useAnisotropy = this.minecraft.options.textureFiltering().get() == TextureFilteringMethod.ANISOTROPIC;
-        int maxAnisotropy = this.minecraft.options.maxAnisotropyValue();
-        var texture = (VkGpuTexture)texView.texture();
-
-        if (this.terrainSampler == 0L) {
-            this.terrainSampler = SamplerManager.getSampler(true, true, texture.getVulkanImage().mipLevels - 1, useAnisotropy, maxAnisotropy);
-        }
-
-        texture.getVulkanImage().setSampler(this.terrainSampler);
-
-        VRenderSystem.setShaderTexture(0, texView);
-        VRenderSystem.setShaderTexture(2, Minecraft.getInstance().gameRenderer.lightTexture().getTextureView());
-
         VTextureSelector.bindShaderTextures(pipeline);
-
-        int atlasTexWidth = texView.getWidth(0);
-        int atlasTexHeight = texView.getHeight(0);
-
-        VRenderSystem.setTextureSize(atlasTexWidth, atlasTexHeight);
-        VRenderSystem.setCurrentTime((int) System.currentTimeMillis());
-
-        long currentTimeMs = System.currentTimeMillis();
-        float fadeTime = Minecraft.getInstance().options.chunkSectionFadeInTime().get().floatValue();
-        int fadeTimeMs = (int) (fadeTime * 1000);
-        float fadeTimeInv = fadeTime > 0 ? 1 / (fadeTime * 1000) : 1;
 
         IndexBuffer indexBuffer = Renderer.getDrawer().getQuadsIndexBuffer().getIndexBuffer();
         Renderer.getDrawer().bindIndexBuffer(Renderer.getCommandBuffer(), indexBuffer, indexBuffer.indexType.value);
 
-        UBO sectionData = pipeline.getUBO(2);
-        sectionData.setUseGlobalBuffer(false);
-
         int currentFrame = Renderer.getCurrentFrame();
         Set<TerrainRenderType> allowedRenderTypes = Initializer.CONFIG.uniqueOpaqueLayer ? TerrainRenderType.COMPACT_RENDER_TYPES : TerrainRenderType.SEMI_COMPACT_RENDER_TYPES;
-        if (allowedRenderTypes.contains(renderType)) {
-            renderType.setCutoutUniform();
+        if (allowedRenderTypes.contains(terrainRenderType)) {
+            terrainRenderType.setCutoutUniform();
 
             for (Iterator<ChunkArea> iterator = this.sectionGraph.getChunkAreaQueue().iterator(isTranslucent); iterator.hasNext(); ) {
                 ChunkArea chunkArea = iterator.next();
                 var queue = chunkArea.sectionQueue;
                 DrawBuffers drawBuffers = chunkArea.drawBuffers;
 
-                if (drawBuffers.getAreaBuffer(renderType) != null && queue.size() > 0) {
+                renderer.uploadAndBindUBOs(pipeline);
+                if (drawBuffers.getAreaBuffer(terrainRenderType) != null && queue.size() > 0) {
 
-                    drawBuffers.bindBuffers(Renderer.getCommandBuffer(), pipeline, renderType,
-                                            sectionData,
-                                            camX, camY, camZ,
-                                            currentTimeMs, fadeTimeMs, fadeTimeInv);
-
+                    drawBuffers.bindBuffers(Renderer.getCommandBuffer(), pipeline, terrainRenderType, camX, camY, camZ);
                     renderer.uploadAndBindUBOs(pipeline);
 
-                    if (indirectDraw) {
-                        drawBuffers.buildDrawBatchesIndirect(cameraPos, indirectBuffers[currentFrame], queue, renderType);
-                    }
-                    else {
-                        drawBuffers.buildDrawBatchesDirect(cameraPos, queue, renderType);
-                    }
+                    if (indirectDraw)
+                        drawBuffers.buildDrawBatchesIndirect(cameraPos, indirectBuffers[currentFrame], queue, terrainRenderType);
+                    else
+                        drawBuffers.buildDrawBatchesDirect(cameraPos, queue, terrainRenderType);
                 }
             }
         }
 
-        if (renderType == TerrainRenderType.CUTOUT || renderType == TerrainRenderType.TRIPWIRE) {
+        if (terrainRenderType == TerrainRenderType.CUTOUT || terrainRenderType == TerrainRenderType.TRIPWIRE) {
             indirectBuffers[currentFrame].submitUploads();
 //            uniformBuffers.submitUploads();
         }
 
-        // Need to reset push constants in case the pipeline will still be used for rendering
+        //Need to reset push constants in case the pipeline will still be used for rendering
         if (!indirectDraw) {
             VRenderSystem.setModelOffset(0, 0, 0);
             renderer.pushConstants(pipeline);
         }
 
-        Renderer.popDebugSection();
-
         zone.close();
+        renderType.clearRenderState();
     }
 
     private void sortTranslucentSections(double camX, double camY, double camZ) {
@@ -440,6 +361,7 @@ public class WorldRenderer {
         double d0 = camX - this.xTransparentOld;
         double d1 = camY - this.yTransparentOld;
         double d2 = camZ - this.zTransparentOld;
+//        if (d0 * d0 + d1 * d1 + d2 * d2 > 1.0D) {
         if (d0 * d0 + d1 * d1 + d2 * d2 > 2.0D) {
             this.xTransparentOld = camX;
             this.yTransparentOld = camY;
@@ -448,86 +370,52 @@ public class WorldRenderer {
 
             Iterator<RenderSection> iterator = this.sectionGraph.getSectionQueue().iterator(false);
 
-            while (iterator.hasNext() && j < 200) {
+            while (iterator.hasNext() && j < 15) {
                 RenderSection section = iterator.next();
-                section.resortTransparency(this.taskDispatcher, this.cameraPos);
 
-                if (!section.isCompletelyEmpty()) {
-                    ++j;
-                }
+                section.resortTransparency(this.taskDispatcher);
+
+                ++j;
             }
         }
 
         mcProfiler.pop();
     }
 
-    public void renderBlockEntities(PoseStack poseStack, LevelRenderState levelRenderState,
-                                    SubmitNodeStorage submitNodeStorage,
-                                    Long2ObjectMap<SortedSet<BlockDestructionProgress>> destructionProgress) {
+    public void renderBlockEntities(PoseStack poseStack, double camX, double camY, double camZ,
+                                    Long2ObjectMap<SortedSet<BlockDestructionProgress>> destructionProgress, float gameTime) {
         Profiler profiler = Profiler.getMainProfiler();
         profiler.pop();
         profiler.push("Block-entities");
 
-        Vec3 vec3 = levelRenderState.cameraRenderState.pos;
-        double camX = vec3.x();
-        double camY = vec3.y();
-        double camZ = vec3.z();
+        MultiBufferSource bufferSource = this.renderBuffers.bufferSource();
 
         for (RenderSection renderSection : this.sectionGraph.getBlockEntitiesSections()) {
             List<BlockEntity> list = renderSection.getCompiledSection().getBlockEntities();
             if (!list.isEmpty()) {
                 for (BlockEntity blockEntity : list) {
                     BlockPos blockPos = blockEntity.getBlockPos();
-                    SortedSet<BlockDestructionProgress> sortedSet = destructionProgress.get(blockPos.asLong());
-                    ModelFeatureRenderer.CrumblingOverlay crumblingOverlay;
-                    if (sortedSet != null && !sortedSet.isEmpty()) {
-                        poseStack.pushPose();
-                        poseStack.translate(blockPos.getX() - camX, blockPos.getY() - camY, blockPos.getZ() - camZ);
-                        crumblingOverlay = new ModelFeatureRenderer.CrumblingOverlay(sortedSet.last()
-                                                                                              .getProgress(), poseStack.last());
-                        poseStack.popPose();
-                    } else {
-                        crumblingOverlay = null;
+                    MultiBufferSource bufferSource1 = bufferSource;
+                    poseStack.pushPose();
+                    poseStack.translate((double) blockPos.getX() - camX, (double) blockPos.getY() - camY, (double) blockPos.getZ() - camZ);
+                    SortedSet<BlockDestructionProgress> sortedset = destructionProgress.get(blockPos.asLong());
+                    if (sortedset != null && !sortedset.isEmpty()) {
+                        int j1 = sortedset.last().getProgress();
+                        if (j1 >= 0) {
+                            PoseStack.Pose pose = poseStack.last();
+                            VertexConsumer vertexconsumer = new SheetedDecalTextureGenerator(this.renderBuffers.crumblingBufferSource().getBuffer(ModelBakery.DESTROY_TYPES.get(j1)), pose, 1.0f);
+                            bufferSource1 = (renderType) -> {
+                                VertexConsumer vertexConsumer2 = bufferSource.getBuffer(renderType);
+                                return renderType.affectsCrumbling() ? VertexMultiConsumer.create(vertexconsumer, vertexConsumer2) : vertexConsumer2;
+                            };
+                        }
                     }
 
-                    BlockEntityRenderState blockEntityRenderState = this.blockEntityRenderDispatcher.tryExtractRenderState(blockEntity, this.partialTick, crumblingOverlay);
-                    if (blockEntityRenderState != null) {
-                        levelRenderState.blockEntityRenderStates.add(blockEntityRenderState);
-                    }
+                    this.minecraft.getBlockEntityRenderDispatcher().render(blockEntity, gameTime, poseStack, bufferSource1);
+                    poseStack.popPose();
                 }
             }
         }
-
-        Iterator<BlockEntity> iterator = this.level.getGloballyRenderedBlockEntities().iterator();
-
-        while (iterator.hasNext()) {
-            BlockEntity blockEntity2 = iterator.next();
-            if (blockEntity2.isRemoved()) {
-                iterator.remove();
-            } else {
-                BlockEntityRenderState blockEntityRenderState2 = this.blockEntityRenderDispatcher.tryExtractRenderState(blockEntity2, this.partialTick, null);
-                if (blockEntityRenderState2 != null) {
-                    levelRenderState.blockEntityRenderStates.add(blockEntityRenderState2);
-                }
-            }
-        }
-
-        for (BlockEntityRenderState blockEntityRenderState : levelRenderState.blockEntityRenderStates) {
-            BlockPos blockPos = blockEntityRenderState.blockPos;
-            poseStack.pushPose();
-            poseStack.translate(blockPos.getX() - camX, blockPos.getY() - camY, blockPos.getZ() - camZ);
-            var blockEntityRenderDispatcher = this.minecraft.getBlockEntityRenderDispatcher();
-            blockEntityRenderDispatcher.submit(blockEntityRenderState, poseStack, submitNodeStorage, levelRenderState.cameraRenderState);
-            poseStack.popPose();
-        }
-    }
-
-    public void resetSampler() {
-        this.terrainSampler = 0L;
-    }
-
-    public void setPartialTick(float partialTick) {
-        this.partialTick = partialTick;
     }
 
     public void scheduleGraphUpdate() {
@@ -553,8 +441,6 @@ public class WorldRenderer {
     }
 
     public ChunkAreaManager getChunkAreaManager() {
-        if (this.sectionGrid == null)
-            return null;
         return this.sectionGrid.chunkAreaManager;
     }
 
@@ -571,28 +457,12 @@ public class WorldRenderer {
     }
 
     public String getChunkStatistics() {
-        if (this.sectionGraph == null) {
-            return null;
-        }
-
         return this.sectionGraph.getStatistics();
     }
 
     public void cleanUp() {
         if (indirectBuffers != null)
             Arrays.stream(indirectBuffers).forEach(Buffer::scheduleFree);
-    }
-
-    public static WorldRenderer getInstance() {
-        return INSTANCE;
-    }
-
-    public static ClientLevel getLevel() {
-        return INSTANCE.level;
-    }
-
-    public static Vector3d getCameraPos() {
-        return INSTANCE.cameraPos;
     }
 
 }

@@ -2,7 +2,6 @@ package net.vulkanmod.vulkan.pass;
 
 import net.vulkanmod.gl.VkGlTexture;
 import org.lwjgl.system.MemoryStack;
-import net.vulkanmod.vulkan.framebuffer.Framebuffer;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 public interface MainPass {
@@ -24,10 +23,6 @@ public interface MainPass {
     default void bindAsTexture() {}
 
     default VkGlTexture getColorAttachment() {
-    default Framebuffer getMainFramebuffer() {
-        return null;
-    }
-
         throw new UnsupportedOperationException();
     }
 }
