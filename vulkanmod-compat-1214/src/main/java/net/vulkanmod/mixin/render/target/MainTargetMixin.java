@@ -6,8 +6,6 @@ import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.*;
 import net.vulkanmod.vulkan.Renderer;
-import net.vulkanmod.vulkan.Vulkan;
-import net.vulkanmod.vulkan.framebuffer.SwapChain;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 
@@ -15,7 +13,7 @@ import org.spongepowered.asm.mixin.Overwrite;
 public class MainTargetMixin extends RenderTarget {
 
     public MainTargetMixin(boolean useDepth) {
-        super(useDepth);
+        super("Main", useDepth);
     }
 
     /**
@@ -24,10 +22,6 @@ public class MainTargetMixin extends RenderTarget {
      */
     @Overwrite
     private void createFrameBuffer(int width, int height) {
-        this.frameBufferId = 0;
-
-        this.viewWidth = width;
-        this.viewHeight = height;
         this.width = width;
         this.height = height;
     }
@@ -58,12 +52,12 @@ public class MainTargetMixin extends RenderTarget {
     }
 
     @Override
-    public void bindRead() {
-        Renderer.getInstance().getMainPass().bindAsTexture();
+    public GpuTextureView getColorTextureView() {
+        return Renderer.getInstance().getMainPass().getColorAttachmentView();
     }
 
     @Override
-    public int getColorTextureId() {
-        return Renderer.getInstance().getMainPass().getColorAttachment().id;
+    public GpuTexture getDepthTexture() {
+        return Renderer.getInstance().getMainPass().getDepthAttachment();
     }
 }

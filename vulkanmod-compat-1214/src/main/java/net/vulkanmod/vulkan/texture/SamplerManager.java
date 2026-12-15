@@ -1,9 +1,8 @@
 package net.vulkanmod.vulkan.texture;
 
-import it.unimi.dsi.fastutil.shorts.Short2LongMap;
-import it.unimi.dsi.fastutil.shorts.Short2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.vulkanmod.vulkan.device.DeviceManager;
-import org.apache.commons.lang3.Validate;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkSamplerCreateInfo;
 import org.lwjgl.vulkan.VkSamplerReductionModeCreateInfo;
@@ -13,8 +12,6 @@ import java.nio.LongBuffer;
 import static net.vulkanmod.vulkan.Vulkan.getVkDevice;
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.vulkan.VK10.*;
-import static org.lwjgl.vulkan.VK12.VK_SAMPLER_REDUCTION_MODE_MAX;
-import static org.lwjgl.vulkan.VK12.VK_SAMPLER_REDUCTION_MODE_MIN;
 
 public abstract class SamplerManager {
     public static final int ADDRESS_MODE_BITS = 2;
@@ -36,13 +33,21 @@ public abstract class SamplerManager {
     public static final int REDUCTION_MODE_ENABLE_OFFSET = 12;
     public static final int REDUCTION_MODE_OFFSET = 13;
 
-    public static final int ADDRESS_MODE_MASK = 3;
-    public static final int REDUCTION_MODE_MASK = 3;
-    public static final int COMPARE_OP_MASK = 7;
-public abstract class SamplerManager {
     static final float MIP_BIAS = -0.5f;
 
-    static final Short2LongMap SAMPLERS = new Short2LongOpenHashMap();
+    static final Object2LongMap<SamplerInfo> SAMPLERS = new Object2LongOpenHashMap<>();
+
+    public static long getSampler(boolean clamp, boolean linearFiltering, int maxLod) {
+        return getSampler(clamp, linearFiltering, maxLod, false, 0);
+    }
+
+    public static long getSampler(boolean clamp, boolean linearFiltering, int maxLod, boolean anisotropy, int maxAnisotropy) {
+        int addressMode = clamp ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        int filter = linearFiltering ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+        int mipmapMode = linearFiltering ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+
+        return getSampler(addressMode, addressMode, filter, filter, mipmapMode, maxLod, anisotropy, maxAnisotropy, -1);
+    }
 
     public static long getSampler(int addressModeU, int addressModeV,
                                   int minFilter, int magFilter, int mipmapMode, float maxLod,
@@ -59,8 +64,8 @@ public abstract class SamplerManager {
         long sampler = SAMPLERS.getOrDefault(samplerInfo, 0L);
 
         if (sampler == 0L) {
-            sampler = createTextureSampler(maxLod, flags);
-            SAMPLERS.put(key, sampler);
+            sampler = createTextureSampler(samplerInfo);
+            SAMPLERS.put(samplerInfo, sampler);
         }
 
         return sampler;
@@ -74,30 +79,18 @@ public abstract class SamplerManager {
         int state = sampler.encodedState;
 
         try (MemoryStack stack = stackPush()) {
-
             VkSamplerCreateInfo samplerInfo = VkSamplerCreateInfo.calloc(stack);
             samplerInfo.sType(VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
 
-            if ((flags & LINEAR_FILTERING_BIT) != 0) {
-                samplerInfo.magFilter(VK_FILTER_LINEAR);
-                samplerInfo.minFilter(VK_FILTER_LINEAR);
-            } else {
-                samplerInfo.magFilter(VK_FILTER_NEAREST);
-                samplerInfo.minFilter(VK_FILTER_NEAREST);
-            }
+            samplerInfo.magFilter(sampler.getMagFilter());
+            samplerInfo.minFilter(sampler.getMinFilter());
 
-            if ((flags & CLAMP_BIT) != 0) {
-                samplerInfo.addressModeU(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-                samplerInfo.addressModeV(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-                samplerInfo.addressModeW(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-            } else {
-                samplerInfo.addressModeU(VK_SAMPLER_ADDRESS_MODE_REPEAT);
-                samplerInfo.addressModeV(VK_SAMPLER_ADDRESS_MODE_REPEAT);
-                samplerInfo.addressModeW(VK_SAMPLER_ADDRESS_MODE_REPEAT);
-            }
+            samplerInfo.addressModeU(sampler.getAddressModeU());
+            samplerInfo.addressModeV(sampler.getAddressModeV());
+            samplerInfo.addressModeW(VK_SAMPLER_ADDRESS_MODE_REPEAT);
 
-            samplerInfo.anisotropyEnable(false);
-            //samplerInfo.maxAnisotropy(16.0f);
+            samplerInfo.anisotropyEnable(sampler.getAnisotropy());
+            samplerInfo.maxAnisotropy(sampler.getMaxAnisotropy());
             samplerInfo.borderColor(VK_BORDER_COLOR_INT_OPAQUE_WHITE);
             samplerInfo.unnormalizedCoordinates(false);
             samplerInfo.compareEnable(sampler.compareEnabled());
@@ -108,11 +101,11 @@ public abstract class SamplerManager {
             samplerInfo.minLod(0.0F);
             samplerInfo.mipLodBias(0.0F);
 
-            //Reduction Mode
-            if ((flags & (REDUCTION_MAX_BIT | REDUCTION_MIN_BIT)) != 0) {
+            // Reduction Mode
+            if (sampler.hasReductionMode()) {
                 VkSamplerReductionModeCreateInfo reductionModeInfo = VkSamplerReductionModeCreateInfo.calloc(stack);
                 reductionModeInfo.sType$Default();
-                reductionModeInfo.reductionMode((flags & REDUCTION_MAX_BIT) != 0 ? VK_SAMPLER_REDUCTION_MODE_MAX : VK_SAMPLER_REDUCTION_MODE_MIN);
+                reductionModeInfo.reductionMode(sampler.getReductionMode());
                 samplerInfo.pNext(reductionModeInfo.address());
             }
 

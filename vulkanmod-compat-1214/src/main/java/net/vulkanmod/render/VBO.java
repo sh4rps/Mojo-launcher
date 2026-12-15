@@ -1,15 +1,8 @@
 package net.vulkanmod.render;
 
-import com.mojang.blaze3d.buffers.BufferUsage;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.minecraft.client.renderer.CompiledShaderProgram;
-import net.vulkanmod.interfaces.shader.ShaderMixed;
 import net.vulkanmod.vulkan.Renderer;
-import net.vulkanmod.vulkan.VRenderSystem;
 import net.vulkanmod.vulkan.memory.*;
 import net.vulkanmod.vulkan.memory.buffer.IndexBuffer;
 import net.vulkanmod.vulkan.memory.buffer.VertexBuffer;
@@ -17,19 +10,18 @@ import net.vulkanmod.vulkan.memory.buffer.index.AutoIndexBuffer;
 import net.vulkanmod.vulkan.shader.GraphicsPipeline;
 import net.vulkanmod.vulkan.shader.Pipeline;
 import net.vulkanmod.vulkan.texture.VTextureSelector;
-import org.joml.Matrix4f;
 
 import java.nio.ByteBuffer;
 
-@Environment(EnvType.CLIENT)
 public class VBO {
     private final MemoryType memoryType;
     private VertexBuffer vertexBuffer;
     private IndexBuffer indexBuffer;
 
+    private VertexFormat.Mode mode;
+    private boolean autoIndexed = false;
     private int indexCount;
     private int vertexCount;
-    private VertexFormat.Mode mode;
 
     public VBO(boolean useGpuMem) {
         this.memoryType = useGpuMem ? MemoryTypes.GPU_MEM : MemoryTypes.HOST_MEM;
@@ -66,49 +58,15 @@ public class VBO {
             }
 
             this.autoIndexed = true;
-    private IndexBuffer getAutoIndexBuffer() {
-        AutoIndexBuffer autoIndexBuffer;
-        switch (this.mode) {
-            case TRIANGLE_FAN -> {
-                autoIndexBuffer = Renderer.getDrawer().getTriangleFanIndexBuffer();
-                this.indexCount = AutoIndexBuffer.DrawType.getTriangleStripIndexCount(this.vertexCount);
-            }
-            case TRIANGLE_STRIP -> {
-                autoIndexBuffer = Renderer.getDrawer().getTriangleStripIndexBuffer();
-                this.indexCount = AutoIndexBuffer.DrawType.getTriangleStripIndexCount(this.vertexCount);
-            }
-            case QUADS -> {
-                autoIndexBuffer = Renderer.getDrawer().getQuadsIndexBuffer();
-            }
-            case LINES -> {
-                autoIndexBuffer = Renderer.getDrawer().getLinesIndexBuffer();
-            }
-            case DEBUG_LINE_STRIP -> {
-                autoIndexBuffer = Renderer.getDrawer().getDebugLineStripIndexBuffer();
-            }
-            case TRIANGLES, DEBUG_LINES -> {
-                autoIndexBuffer = null;
-            }
-            default -> throw new IllegalStateException("Unexpected draw mode: %s".formatted(this.mode));
         }
-
-        if (autoIndexBuffer != null) {
-            autoIndexBuffer.checkCapacity(this.vertexCount);
-            return autoIndexBuffer.getIndexBuffer();
-        }
-
-        return null;
-    }
-
-
-        } else {
-            if (this.indexBuffer != null)
+        else {
+            if (this.indexBuffer != null && !this.autoIndexed) {
                 this.indexBuffer.scheduleFree();
+            }
 
             this.indexBuffer = new IndexBuffer(data.remaining(), MemoryTypes.GPU_MEM);
             this.indexBuffer.copyBuffer(data, data.remaining());
         }
-
     }
 
     private IndexBuffer getAutoIndexBuffer() {
@@ -152,17 +110,10 @@ public class VBO {
         renderer.uploadAndBindUBOs(pipeline);
     }
 
-    public void drawWithShader(Matrix4f MV, Matrix4f P, GraphicsPipeline pipeline) {
+    public void draw() {
         if (this.indexCount != 0) {
-            RenderSystem.assertOnRenderThread();
-
-            VRenderSystem.applyMVP(MV, P);
-
-            VRenderSystem.setPrimitiveTopologyGL(this.mode.asGLMode);
-
             Renderer renderer = Renderer.getInstance();
-            renderer.bindGraphicsPipeline(pipeline);
-            VTextureSelector.bindShaderTextures(pipeline);
+            Pipeline pipeline = renderer.getBoundPipeline();
             renderer.uploadAndBindUBOs(pipeline);
 
             if (this.autoIndexed) {
@@ -175,21 +126,6 @@ public class VBO {
             else {
                 Renderer.getDrawer().draw(this.vertexBuffer, this.vertexCount);
             }
-
-            VRenderSystem.applyMVP(RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix());
-
-        }
-    }
-
-    public void draw() {
-        if (this.indexCount != 0) {
-            RenderSystem.assertOnRenderThread();
-
-            Renderer renderer = Renderer.getInstance();
-            Pipeline pipeline = renderer.getBoundPipeline();
-            renderer.uploadAndBindUBOs(pipeline);
-
-            Renderer.getDrawer().drawIndexed(this.vertexBuffer, this.indexBuffer, this.indexCount);
         }
     }
 

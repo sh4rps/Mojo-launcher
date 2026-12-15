@@ -15,14 +15,13 @@ import net.vulkanmod.vulkan.shader.layout.PushConstants;
 import net.vulkanmod.vulkan.shader.layout.Uniform;
 import net.vulkanmod.vulkan.util.MappedBuffer;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.*;
 
 import java.nio.ByteBuffer;
-import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import static org.lwjgl.system.MemoryStack.stackPush;
@@ -172,6 +171,44 @@ public abstract class Pipeline {
         return pipelineLayout;
     }
 
+    public List<UBO> getBuffers() {
+        return buffers;
+    }
+
+    public UBO getUBO(int binding) {
+        return getUBO(ubo -> ubo.binding == binding);
+    }
+
+    public UBO getUBO(String name) {
+        return getUBO(ubo -> ubo.name.equals(name));
+    }
+
+    public UBO getUBO(Predicate<UBO> fn) {
+        UBO ubo = null;
+        for (UBO ubo1 : this.buffers) {
+            if (fn.test(ubo1)) {
+                ubo = ubo1;
+            }
+        }
+
+        return ubo;
+    }
+
+    public ImageDescriptor getImageDescriptor(String name) {
+        return getImageDescriptor(imageDescriptor -> imageDescriptor.name.equals(name));
+    }
+
+    public ImageDescriptor getImageDescriptor(Predicate<ImageDescriptor> fn) {
+        ImageDescriptor descriptor = null;
+        for (ImageDescriptor descriptor1 : this.imageDescriptors) {
+            if (fn.test(descriptor1)) {
+                descriptor = descriptor1;
+            }
+        }
+
+        return descriptor;
+    }
+
     public List<ImageDescriptor> getImageDescriptors() {
         return imageDescriptors;
     }
@@ -293,8 +330,9 @@ public abstract class Pipeline {
                     Uniform.Info uniformInfo = Uniform.createUniformInfo(type, name);
                     uniformInfo.setupSupplier();
 
-                Uniform.Info uniformInfo = Uniform.createUniformInfo(type2, name, count);
-                uniformInfo.setupSupplier();
+                    if (!uniformInfo.hasSupplier()) {
+                        if (this.uniformSupplierGetter != null) {
+                            var uniformSupplier = this.uniformSupplierGetter.apply(uniformInfo);
 
                             if (uniformSupplier == null) {
                                 throw new IllegalStateException("No uniform supplier found for uniform: (%s:%s)".formatted(type, name));
@@ -305,6 +343,7 @@ public abstract class Pipeline {
                         else {
                             throw new IllegalStateException("No uniform supplier found for uniform: (%s:%s)".formatted(type, name));
                         }
+                    }
 
                     builder.addUniform(uniformInfo);
                 }

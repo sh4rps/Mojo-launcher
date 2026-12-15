@@ -1,9 +1,12 @@
 package net.vulkanmod.vulkan;
 
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.platform.Window;
 
 import com.mojang.blaze3d.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.fog.FogData;
+import net.vulkanmod.render.engine.VkGpuBuffer;
 import net.vulkanmod.vulkan.device.DeviceManager;
 import net.vulkanmod.vulkan.shader.PipelineState;
 import net.vulkanmod.vulkan.util.ColorUtil;
@@ -56,6 +59,7 @@ public abstract class VRenderSystem {
 
     public static MappedBuffer shaderColor = new MappedBuffer(4 * 4);
     public static MappedBuffer shaderFogColor = new MappedBuffer(4 * 4);
+    public static FogData fogData;
 
     public static MappedBuffer screenSize = new MappedBuffer(2 * 4);
     public static MappedBuffer textureSize = new MappedBuffer(2 * 4);
@@ -200,12 +204,8 @@ public abstract class VRenderSystem {
         return shaderFogColor;
     }
 
-    public static void setCurrentTime(int currentTime) {
-        VRenderSystem.currentTime = currentTime;
-    }
-
-    public static int getCurrentTime() {
-        return currentTime;
+    public static FogData getFogData() {
+        return fogData;
     }
 
     public static void setCurrentTime(int currentTime) {

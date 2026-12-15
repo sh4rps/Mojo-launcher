@@ -5,20 +5,27 @@ import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.textures.GpuSampler;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
-import com.mojang.blaze3d.textures.GpuSampler;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
+import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.BlockDestructionProgress;
 import net.minecraft.world.level.ChunkPos;
 import net.vulkanmod.render.chunk.WorldRenderer;
+import net.vulkanmod.render.profiling.Profiler;
+import net.vulkanmod.render.vertex.TerrainRenderType;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -29,18 +36,19 @@ import java.util.SortedSet;
 
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
+    @Shadow @Final private Long2ObjectMap<SortedSet<BlockDestructionProgress>> destructionProgress;
 
-    @Shadow @Final
-    private RenderBuffers renderBuffers;
+    @Unique private WorldRenderer worldRenderer;
 
-    @Shadow @Final
-    private Long2ObjectMap<SortedSet<BlockDestructionProgress>> destructionProgress;
-
-    private WorldRenderer worldRenderer;
+    @Unique double camX, camY, camZ;
+    @Unique Matrix4f modelView, projection;
 
     @Inject(method = "<init>", at = @At("RETURN"))
-    private void init(Minecraft minecraft, EntityRenderDispatcher entityRenderDispatcher, BlockEntityRenderDispatcher blockEntityRenderDispatcher, RenderBuffers renderBuffers, CallbackInfo ci) {
-        this.worldRenderer = WorldRenderer.init(this.renderBuffers);
+    private void init(Minecraft minecraft, EntityRenderDispatcher entityRenderDispatcher,
+                      BlockEntityRenderDispatcher blockEntityRenderDispatcher, RenderBuffers renderBuffers,
+                      LevelRenderState levelRenderState, FeatureRenderDispatcher featureRenderDispatcher,
+                      CallbackInfo ci) {
+        this.worldRenderer = WorldRenderer.init(entityRenderDispatcher, blockEntityRenderDispatcher, renderBuffers, levelRenderState, featureRenderDispatcher);
     }
 
     @Inject(method = "setLevel", at = @At("RETURN"))
@@ -53,12 +61,20 @@ public abstract class LevelRendererMixin {
         this.worldRenderer.allChanged();
     }
 
-    @Inject(method = "renderBlockEntities", at = @At(value = "RETURN"))
-    private void renderBlockEntities(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, MultiBufferSource.BufferSource bufferSource2, Camera camera, float partialTicks, CallbackInfo ci) {
-        Vec3 pos = camera.getPosition();
-//        PoseStack poseStack = new PoseStack();
+    @Inject(method = "extractVisibleBlockEntities", at = @At("HEAD"), cancellable = true)
+    private void onExtractVisibleBlockEntities(Camera camera, float partialTick, LevelRenderState levelRenderState,
+                                               CallbackInfo ci) {
+        this.worldRenderer.setPartialTick(partialTick);
 
-        this.worldRenderer.renderBlockEntities(poseStack, pos.x(), pos.y(), pos.z(), this.destructionProgress, partialTicks);
+        ci.cancel();
+    }
+
+    @Inject(method = "submitBlockEntities", at = @At(value = "RETURN"), cancellable = true)
+    private void onSubmitBlockEntities(PoseStack poseStack, LevelRenderState levelRenderState,
+                                     SubmitNodeStorage submitNodeStorage, CallbackInfo ci) {
+        this.worldRenderer.renderBlockEntities(poseStack, levelRenderState, submitNodeStorage, this.destructionProgress);
+
+        ci.cancel();
     }
 
     /**
@@ -66,8 +82,9 @@ public abstract class LevelRendererMixin {
      * @reason
      */
     @Overwrite
-    private void setupRender(Camera camera, Frustum frustum, boolean isCapturedFrustum, boolean spectator) {
-        this.worldRenderer.setupRenderer(camera, frustum, isCapturedFrustum, spectator);
+    private void cullTerrain(Camera camera, Frustum frustum, boolean spectator) {
+        // TODO: port capture frustum
+        this.worldRenderer.setupRenderer(camera, frustum, false, spectator);
     }
 
     /**
@@ -79,10 +96,14 @@ public abstract class LevelRendererMixin {
         return this.worldRenderer.isSectionCompiled(blockPos);
     }
 
-    /**
-     * @author
-     * @reason
-     */
+    @Inject(method = "renderLevel", at = @At("HEAD"))
+    private void updateMatrices(GraphicsResourceAllocator graphicsResourceAllocator, DeltaTracker deltaTracker,
+                                boolean bl, Camera camera, Matrix4f modelView, Matrix4f projection, Matrix4f matrix4f,
+                                GpuBufferSlice gpuBufferSlice, Vector4f vector4f, boolean bl2, CallbackInfo ci) {
+        this.modelView = modelView;
+        this.projection = projection;
+    }
+
     @Overwrite
     private ChunkSectionsToRender prepareChunkRenders(Matrix4fc matrix4fc, double camX, double camY, double camZ) {
         this.camX = camX;

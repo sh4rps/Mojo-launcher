@@ -1,6 +1,6 @@
 package net.vulkanmod.render.sky;
 
-import com.mojang.blaze3d.buffers.BufferUsage;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
@@ -12,11 +12,13 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.Mth;
 import net.vulkanmod.render.shader.PipelineManager;
 import net.vulkanmod.render.VBO;
+import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.VRenderSystem;
 import net.vulkanmod.vulkan.shader.GraphicsPipeline;
 import net.vulkanmod.vulkan.util.ColorUtil;
 import org.apache.commons.lang3.Validate;
-import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
+import org.lwjgl.opengl.GL11;
 
 import java.io.IOException;
 
@@ -104,7 +106,7 @@ public class CloudRenderer {
                 return;
             }
 
-            this.cloudBuffer = new VBO(BufferUsage.STATIC_WRITE);
+            this.cloudBuffer = new VBO(true);
             this.cloudBuffer.upload(cloudsMesh);
         }
 
@@ -116,7 +118,13 @@ public class CloudRenderer {
         float yTranslation = (float) (centerY);
         float zTranslation = (float) (centerZ - (centerCellZ * CELL_WIDTH));
 
-        Matrix4f matrix4f = new Matrix4f(modelView).translate(-xTranslation, yTranslation, -zTranslation);
+        Renderer.getInstance().getMainPass().rebindMainTarget();
+
+        Matrix4fStack poseStack = RenderSystem.getModelViewStack();
+        poseStack.pushMatrix();
+        poseStack.translate(-xTranslation, yTranslation, -zTranslation);
+        VRenderSystem.applyModelViewMatrix(poseStack);
+        VRenderSystem.calculateMVP();
 
         VRenderSystem.setModelOffset(-xTranslation, 0, -zTranslation);
 
@@ -142,20 +150,26 @@ public class CloudRenderer {
         boolean disableCull = insideClouds || (fastClouds && centerY <= 0.0f);
 
         if (disableCull) {
-            RenderSystem.disableCull();
+            VRenderSystem.disableCull();
+        } else {
+            VRenderSystem.enableCull();
         }
 
         if (!fastClouds) {
-            RenderSystem.colorMask(false, false, false, false);
-            this.cloudBuffer.drawWithShader(matrix4f, projection, pipeline);
+            VRenderSystem.colorMask(false, false, false, false);
+            this.cloudBuffer.bind(pipeline);
+            this.cloudBuffer.draw();
 
-            RenderSystem.colorMask(true, true, true, true);
+            VRenderSystem.colorMask(true, true, true, true);
         }
 
-        this.cloudBuffer.drawWithShader(matrix4f, projection, pipeline);
 
-        RenderSystem.enableCull();
-        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+        this.cloudBuffer.bind(pipeline);
+        this.cloudBuffer.draw();
+
+        poseStack.popMatrix();
+        VRenderSystem.enableCull();
+        VRenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
         VRenderSystem.setModelOffset(0.0f, 0.0f, 0.0f);
     }
 
@@ -174,7 +188,8 @@ public class CloudRenderer {
 
         BufferBuilder bufferBuilder = tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
 
-        int renderDistance = 32;
+        int cloudRange = Math.min(Minecraft.getInstance().options.cloudRange().get(), 128) * 16;
+        int renderDistance = Mth.ceil(cloudRange / 12.0F);
         boolean insideClouds = this.prevCloudY == Y_INSIDE_CLOUDS;
 
         if (this.prevCloudsType == CloudStatus.FANCY) {

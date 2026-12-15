@@ -7,6 +7,7 @@ import net.vulkanmod.render.texture.SpriteUpdateUtil;
 import net.vulkanmod.vulkan.VRenderSystem;
 import net.vulkanmod.vulkan.shader.Pipeline;
 import net.vulkanmod.vulkan.shader.descriptor.ImageDescriptor;
+import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 
@@ -26,22 +27,10 @@ public abstract class VTextureSelector {
     }
 
     public static void bindTexture(int i, VulkanImage texture) {
-        if(i < 0 || i >= SIZE) {
-            Initializer.LOGGER.error(String.format("On Texture binding: index %d out of range [0, %d]", i, SIZE - 1));
-            return;
-        }
-
-        boundTextures[i] = texture;
-        levels[i] = -1;
-    }
-
-    public static void bindTexture(int i, VulkanImage texture, int viewFormat) {
         if (i < 0 || i >= SIZE) {
             Initializer.LOGGER.error(String.format("On Texture binding: index %d out of range [0, %d]", i, SIZE - 1));
             return;
         }
-
-        texture.setViewFormat(viewFormat);
 
         boundTextures[i] = texture;
         levels[i] = -1;
@@ -60,7 +49,7 @@ public abstract class VTextureSelector {
     }
 
     public static void bindImage(int i, VulkanImage texture, int level) {
-        if(i < 0 || i > 7) {
+        if (i < 0 || i > 7) {
             Initializer.LOGGER.error(String.format("On Texture binding: index %d out of range [0, %d]", i, SIZE - 1));
             return;
         }
@@ -69,10 +58,19 @@ public abstract class VTextureSelector {
         levels[i] = level;
     }
 
-    public static void uploadSubTexture(int mipLevel, int width, int height, int xOffset, int yOffset, int unpackSkipRows, int unpackSkipPixels, int unpackRowLength, ByteBuffer buffer) {
+    public static void uploadSubTexture(int mipLevel, int width, int height, int xOffset, int yOffset,
+                                        int unpackSkipRows, int unpackSkipPixels, int unpackRowLength,
+                                        ByteBuffer buffer) {
+        uploadSubTexture(mipLevel, 0, width, height, xOffset, yOffset, unpackSkipRows, unpackSkipPixels, unpackRowLength,
+                         MemoryUtil.memAddress(buffer));
+    }
+
+    public static void uploadSubTexture(int mipLevel, int arrayLayer, int width, int height, int xOffset, int yOffset,
+                                        int unpackSkipRows, int unpackSkipPixels, int unpackRowLength,
+                                        long bufferPtr) {
         VulkanImage texture = boundTextures[activeTexture];
 
-        if(texture == null)
+        if (texture == null)
             throw new NullPointerException("Texture is null at index: " + activeTexture);
 
         // Images need to be transitioned before main cmd buffer execution
@@ -92,7 +90,7 @@ public abstract class VTextureSelector {
             case "Sampler5" -> 5;
             case "Sampler6" -> 6;
             case "Sampler7" -> 7;
-            default -> throw new IllegalStateException("Unknown sampler name: " + name);
+            default -> -1;
         };
     }
 
@@ -107,7 +105,8 @@ public abstract class VTextureSelector {
 
             VkGpuTexture gpuTexture = (VkGpuTexture) textureView.texture();
 
-            GlTexture texture = GlTexture.getTexture(shaderTexture);
+            final int shaderTexture = gpuTexture.glId();
+            VkGlTexture texture = VkGlTexture.getTexture(shaderTexture);
 
             if (texture != null && texture.getVulkanImage() != null) {
                 VTextureSelector.bindTexture(state.imageIdx, texture.getVulkanImage());
@@ -133,16 +132,21 @@ public abstract class VTextureSelector {
     }
 
     public static void setActiveTexture(int activeTexture) {
-        if(activeTexture < 0 || activeTexture >= SIZE) {
-            Initializer.LOGGER.error(String.format("On Texture binding: index %d out of range [0, %d]", activeTexture, SIZE - 1));
+        if (activeTexture < 0 || activeTexture >= SIZE) {
+            Initializer.LOGGER.error(
+                    String.format("On Texture binding: index %d out of range [0, %d]", activeTexture, SIZE - 1));
         }
 
         VTextureSelector.activeTexture = activeTexture;
     }
 
-    public static VulkanImage getBoundTexture() { return boundTextures[activeTexture]; }
+    public static VulkanImage getBoundTexture() {
+        return boundTextures[activeTexture];
+    }
 
-    public static VulkanImage getBoundTexture(int i) { return boundTextures[i]; }
+    public static VulkanImage getBoundTexture(int i) {
+        return boundTextures[i];
+    }
 
     public static VulkanImage[] getBoundTextures() {
         return boundTextures;
@@ -152,7 +156,3 @@ public abstract class VTextureSelector {
         return whiteTexture;
     }
 }
-    public static VulkanImage[] getBoundTextures() {
-        return boundTextures;
-    }
-

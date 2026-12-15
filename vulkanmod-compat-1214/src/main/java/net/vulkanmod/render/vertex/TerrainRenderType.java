@@ -62,7 +62,7 @@ public enum TerrainRenderType {
         };
     }
 
-    public static RenderType getRenderType(TerrainRenderType renderType) {
+    public static ChunkSectionLayer getLayer(TerrainRenderType renderType) {
         return switch (renderType) {
             case SOLID -> ChunkSectionLayer.SOLID;
             case CUTOUT -> ChunkSectionLayer.CUTOUT;

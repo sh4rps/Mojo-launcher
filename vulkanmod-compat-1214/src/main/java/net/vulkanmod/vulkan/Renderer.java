@@ -1,6 +1,6 @@
 package net.vulkanmod.vulkan;
 
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.client.Minecraft;
@@ -19,6 +19,7 @@ import net.vulkanmod.vulkan.framebuffer.SwapChain;
 import net.vulkanmod.vulkan.memory.MemoryManager;
 import net.vulkanmod.vulkan.pass.DefaultMainPass;
 import net.vulkanmod.vulkan.pass.MainPass;
+import net.vulkanmod.vulkan.queue.CommandPool;
 import net.vulkanmod.vulkan.shader.GraphicsPipeline;
 import net.vulkanmod.vulkan.shader.Pipeline;
 import net.vulkanmod.vulkan.shader.PipelineState;
@@ -39,9 +40,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import static com.mojang.blaze3d.platform.GlConst.GL_COLOR_BUFFER_BIT;
-import static com.mojang.blaze3d.platform.GlConst.GL_DEPTH_BUFFER_BIT;
 import static net.vulkanmod.vulkan.Vulkan.*;
+import static org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT;
+import static org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT;
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.vulkan.EXTDebugUtils.*;
 import static org.lwjgl.vulkan.KHRSwapchain.*;
@@ -90,6 +91,7 @@ public class Renderer {
     private ArrayList<Long> imageAvailableSemaphores;
     private ArrayList<Long> renderFinishedSemaphores;
     private ArrayList<Long> inFlightFences;
+    private List<CommandPool.CommandBuffer> transferCbs;
 
     private Framebuffer boundFramebuffer;
     private RenderPass boundRenderPass;
@@ -143,7 +145,6 @@ public class Renderer {
         mainCommandBuffers = new ArrayList<>(framesNum);
 
         try (MemoryStack stack = stackPush()) {
-
             VkCommandBufferAllocateInfo allocInfo = VkCommandBufferAllocateInfo.calloc(stack);
             allocInfo.sType(VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO);
             allocInfo.commandPool(getCommandPool());
@@ -160,6 +161,19 @@ public class Renderer {
             for (int i = 0; i < framesNum; i++) {
                 mainCommandBuffers.add(new VkCommandBuffer(pCommandBuffers.get(i), device));
             }
+        }
+
+        if (transferCbs != null) {
+            transferCbs.forEach(commandBuffer -> {
+                vkResetCommandBuffer(commandBuffer.handle, 0);
+                commandBuffer.reset();
+            });
+        }
+
+        transferCbs = new ArrayList<>(framesNum);
+
+        for (int i = 0; i < framesNum; i++) {
+            transferCbs.add(DeviceManager.getTransferQueue().getCommandPool().getCommandBuffer());
         }
     }
 
@@ -318,6 +332,7 @@ public class Renderer {
 
         mainPass.end(currentCmdBuffer);
 
+        submitUploads();
         waitFences();
 
         submitFrame();
@@ -374,7 +389,7 @@ public class Renderer {
 
             vkResetFences(device, inFlightFences.get(currentFrame));
 
-            if ((vkResult = vkQueueSubmit(DeviceManager.getGraphicsQueue().queue(), submitInfo, inFlightFences.get(currentFrame))) != VK_SUCCESS) {
+            if ((vkResult = vkQueueSubmit(DeviceManager.getGraphicsQueue().vkQueue(), submitInfo, inFlightFences.get(currentFrame))) != VK_SUCCESS) {
                 vkResetFences(device, inFlightFences.get(currentFrame));
                 throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)));
             }
@@ -451,6 +466,7 @@ public class Renderer {
             submitInfo.waitSemaphoreCount(waitSemaphores.limit());
             submitInfo.pWaitDstStageMask(waitDstStageMask);
 
+            submitUploads();
             waitFences();
 
             vkResetFences(device, inFlightFences.get(currentFrame));
@@ -478,6 +494,8 @@ public class Renderer {
 
             transferCbs.set(currentFrame, transferQueue.getCommandPool().getCommandBuffer());
         }
+
+        ImageUploadHelper.INSTANCE.submitCommands();
     }
 
     public void endRenderPass() {
@@ -488,10 +506,7 @@ public class Renderer {
         if (!recordingCmds || this.boundFramebuffer == null)
             return;
 
-        if (!DYNAMIC_RENDERING)
-            this.boundRenderPass.endRenderPass(currentCmdBuffer);
-        else
-            KHRDynamicRendering.vkCmdEndRenderingKHR(commandBuffer);
+        this.boundRenderPass.endRenderPass(commandBuffer);
 
         this.boundRenderPass = null;
         this.boundFramebuffer = null;
@@ -533,7 +548,6 @@ public class Renderer {
 
     private void waitFences() {
         // Make sure there are no uploads/transitions scheduled
-        ImageUploadHelper.INSTANCE.submitCommands();
         Synchronization.INSTANCE.waitFences();
         Vulkan.getStagingBuffer().reset();
     }
@@ -559,13 +573,14 @@ public class Renderer {
                                             .pWaitSemaphores(stack.longs(imageAvailableSemaphores.get(currentFrame)))
                                             .pWaitDstStageMask(stack.ints(VK_PIPELINE_STAGE_ALL_COMMANDS_BIT));
 
-            vkQueueSubmit(DeviceManager.getGraphicsQueue().queue(), info, inFlightFences.get(currentFrame));
+            vkQueueSubmit(DeviceManager.getGraphicsQueue().vkQueue(), info, inFlightFences.get(currentFrame));
             vkWaitForFences(device, inFlightFences.get(currentFrame), true, -1);
         }
     }
 
     @SuppressWarnings("UnreachableCode")
     private void recreateSwapChain() {
+        submitUploads();
         waitFences();
         Vulkan.waitIdle();
 
@@ -721,6 +736,10 @@ public class Renderer {
         return swapChain;
     }
 
+    public CommandPool.CommandBuffer getTransferCb() {
+        return transferCbs.get(currentFrame);
+    }
+
     private static void resetDynamicState(VkCommandBuffer commandBuffer) {
         vkCmdSetDepthBias(commandBuffer, 0.0F, 0.0F, 0.0F);
 
@@ -733,7 +752,11 @@ public class Renderer {
         vkCmdSetDepthBias(commandBuffer, constant, 0.0f, slope);
     }
 
-    public static void clearAttachments(int v) {
+    public static void clearAttachments(int attachments) {
+        clearAttachments(INSTANCE.currentCmdBuffer, attachments);
+    }
+
+    public static void clearAttachments(VkCommandBuffer commandBuffer, int attachments) {
         Framebuffer framebuffer = Renderer.getInstance().boundFramebuffer;
         if (framebuffer == null)
             return;
@@ -763,9 +786,9 @@ public class Renderer {
             VkClearValue depthValue = VkClearValue.calloc(stack);
             depthValue.depthStencil().set(VRenderSystem.clearDepthValue, 0); //Use fast depth clears if possible
 
-            int attachmentsCount = v == (GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT) ? 2 : 1;
+            int attachmentsCount = attachments == (GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT) ? 2 : 1;
             final VkClearAttachment.Buffer pAttachments = VkClearAttachment.malloc(attachmentsCount, stack);
-            switch (v) {
+            switch (attachments) {
                 case GL_DEPTH_BUFFER_BIT -> {
 
                     VkClearAttachment clearDepth = pAttachments.get(0);
@@ -797,7 +820,7 @@ public class Renderer {
 
             //Rect to clear
             VkRect2D renderArea = VkRect2D.malloc(stack);
-            renderArea.offset().set(0, 0);
+            renderArea.offset().set(x, y);
             renderArea.extent().set(width, height);
 
             VkClearRect.Buffer pRect = VkClearRect.malloc(1, stack);
@@ -805,7 +828,7 @@ public class Renderer {
             pRect.baseArrayLayer(0);
             pRect.layerCount(1);
 
-            vkCmdClearAttachments(INSTANCE.currentCmdBuffer, pAttachments, pRect);
+            vkCmdClearAttachments(commandBuffer, pAttachments, pRect);
         }
     }
 
@@ -854,7 +877,7 @@ public class Renderer {
     }
 
     public static void setScissor(int x, int y, int width, int height) {
-        if (INSTANCE.boundFramebuffer == null)
+        if (!INSTANCE.recordingCmds || INSTANCE.boundFramebuffer == null)
             return;
 
         try (MemoryStack stack = stackPush()) {

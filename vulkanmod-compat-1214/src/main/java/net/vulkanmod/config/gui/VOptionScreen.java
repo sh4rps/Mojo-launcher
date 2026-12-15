@@ -319,11 +319,12 @@ public class VOptionScreen extends Screen {
         }
     }
 
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean bl) {
         for (GuiEventListener element : this.children()) {
-            if (element.mouseClicked(mouseX, mouseY, button)) {
+            if (element.mouseClicked(event, bl)) {
                 this.setFocused(element);
-                if (button == 0) {
+                if (event.button() == 0) {
                     this.setDragging(true);
                 }
 
@@ -336,7 +337,7 @@ public class VOptionScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         this.setDragging(false);
         this.updateState();
         return this.getChildAt(event.x(), event.y())
@@ -350,24 +351,9 @@ public class VOptionScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics guiGraphics, int i, int j, float f) {
-        if (this.minecraft.level == null) {
-            this.renderPanorama(guiGraphics, f);
-        }
-
-        this.renderBlurredBackground();
-        this.renderMenuBackground(guiGraphics);
-
-    }
-
-    @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
-        this.renderBackground(guiGraphics, 0, 0, delta);
-
         GuiRenderer.guiGraphics = guiGraphics;
-        GuiRenderer.setPoseStack(guiGraphics.pose());
-
-        RenderSystem.enableBlend();
+        VRenderSystem.enableBlend();
 
         VOptionList currentList;
         if (isSearchActive && searchResultsPage != null) {

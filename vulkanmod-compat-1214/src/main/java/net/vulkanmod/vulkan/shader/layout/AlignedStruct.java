@@ -11,6 +11,10 @@ public abstract class AlignedStruct {
     protected int size;
 
     protected AlignedStruct(List<Uniform.Info> infoList, int size) {
+        if (size <= 0) {
+            throw new IllegalArgumentException("Struct size cannot be <= 0");
+        }
+
         this.size = size;
 
         if (infoList == null)
@@ -66,7 +70,8 @@ public abstract class AlignedStruct {
             return this;
         }
 
-            return this;
+        public UBO buildUBO(int binding, int stages) {
+            return this.buildUBO("UBO: %d".formatted(binding), binding, stages);
         }
 
         public UBO buildUBO(String name, int binding, int stages) {

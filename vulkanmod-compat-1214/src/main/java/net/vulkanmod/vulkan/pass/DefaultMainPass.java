@@ -1,8 +1,10 @@
 package net.vulkanmod.vulkan.pass;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import net.minecraft.client.Minecraft;
-import net.vulkanmod.gl.VkGlTexture;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import net.vulkanmod.render.engine.VkGpuDevice;
+import net.vulkanmod.render.engine.VkGpuTexture;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.framebuffer.Framebuffer;
 import net.vulkanmod.vulkan.framebuffer.RenderPass;
@@ -12,9 +14,6 @@ import net.vulkanmod.vulkan.texture.VulkanImage;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkRect2D;
-import org.lwjgl.vulkan.VkViewport;
-
-import java.util.function.IntSupplier;
 
 import java.util.function.IntSupplier;
 
@@ -64,7 +63,7 @@ public class DefaultMainPass implements MainPass {
         this.mainFramebuffer = framebuffer;
 
         createRenderPasses();
-        createSwapChainTextures();
+        createAttachmentTextures();
     }
 
     private void createRenderPasses() {
@@ -93,8 +92,7 @@ public class DefaultMainPass implements MainPass {
 
         Renderer.getInstance().beginRenderPass(this.mainRenderPass, framebuffer);
 
-        VkViewport.Buffer pViewport = framebuffer.viewport(stack);
-        vkCmdSetViewport(commandBuffer, 0, pViewport);
+        Renderer.setViewport(0, 0, framebuffer.getWidth(), framebuffer.getHeight(), stack);
 
         VkRect2D.Buffer pScissor = framebuffer.scissor(stack);
         vkCmdSetScissor(commandBuffer, 0, pScissor);
@@ -210,5 +208,4 @@ public class DefaultMainPass implements MainPass {
 
         this.depthAttachmentTexture = device.gpuTextureFromVulkanImage(this.mainFramebuffer.getDepthAttachment());
     }
-
 }

@@ -34,7 +34,7 @@ import java.util.function.Consumer;
 public class RenderTypeM implements ExtendedRenderType {
     @Unique
     TerrainRenderType terrainRenderType;
-    
+
     @Inject(method = "<init>", at = @At("RETURN"))
     private void inj(String string, RenderSetup renderSetup, CallbackInfo ci) {
         terrainRenderType = switch (string) {
@@ -45,7 +45,7 @@ public class RenderTypeM implements ExtendedRenderType {
             default -> null;
         };
     }
-    
+
     @Override
     public TerrainRenderType getTerrainRenderType() {
         return terrainRenderType;

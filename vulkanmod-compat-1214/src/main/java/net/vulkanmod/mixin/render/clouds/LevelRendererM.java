@@ -2,8 +2,6 @@ package net.vulkanmod.mixin.render.clouds;
 
 import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
 import com.mojang.blaze3d.framegraph.FramePass;
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.resource.ResourceHandle;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.*;
@@ -12,7 +10,6 @@ import net.minecraft.world.phys.Vec3;
 import net.vulkanmod.render.profiling.Profiler;
 import net.vulkanmod.render.sky.CloudRenderer;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -41,7 +38,6 @@ public abstract class LevelRendererM {
             this.targets.main = framePass.readsAndWrites(this.targets.main);
         }
 
-        ResourceHandle<RenderTarget> resourceHandle = this.targets.clouds;
         framePass.executes(() -> {
             Profiler profiler = Profiler.getMainProfiler();
             profiler.push("Clouds");

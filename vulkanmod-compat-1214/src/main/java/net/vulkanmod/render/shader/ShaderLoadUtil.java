@@ -1,5 +1,6 @@
 package net.vulkanmod.render.shader;
 
+import com.google.common.collect.Sets;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -213,11 +214,6 @@ public abstract class ShaderLoadUtil {
             if (stream == null) {
                 shaderPath = "/%s/%s".formatted(shaderName, shaderName);
                 shaderFile = "%s%s%s".formatted(basePath, shaderPath, shaderExtension);
-                stream = getInputStream(shaderFile);
-            }
-
-            if (stream == null) {
-                shaderFile = "%s/shaders/%s%s".formatted(RESOURCES_PATH, path, shaderExtension);
                 stream = getInputStream(shaderFile);
             }
 

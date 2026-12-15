@@ -11,16 +11,12 @@ import net.vulkanmod.vulkan.queue.CommandPool;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
-import org.lwjgl.vulkan.VkCommandBuffer;
-import org.lwjgl.vulkan.VkDevice;
-import org.lwjgl.vulkan.VkImageMemoryBarrier;
-import org.lwjgl.vulkan.VkImageViewCreateInfo;
+import org.lwjgl.vulkan.*;
 
 import java.nio.ByteBuffer;
 import java.nio.LongBuffer;
 import java.util.Arrays;
 
-import static net.vulkanmod.vulkan.texture.SamplerManager.*;
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.vulkan.KHRSwapchain.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 import static org.lwjgl.vulkan.VK10.*;
@@ -35,11 +31,13 @@ public class VulkanImage {
     public final String name;
     public final int format;
     public final int aspect;
+    public final int arrayLayers;
     public final int mipLevels;
     public final int width;
     public final int height;
     public final int formatSize;
     public final int usage;
+    public final int viewType;
     public final int size;
 
     private long id;
@@ -47,7 +45,7 @@ public class VulkanImage {
     private long mainImageView;
     private final Int2LongArrayMap imageViews = new Int2LongArrayMap(4);
 
-    private long[] levelImageViews;
+    private final long[] levelImageViews;
 
     private long sampler;
     private int viewFormat = 0;
@@ -60,6 +58,7 @@ public class VulkanImage {
         this.mainImageView = imageView;
 
         this.name = name;
+        this.arrayLayers = 1;
         this.mipLevels = mipLevels;
         this.width = width;
         this.height = height;
@@ -67,10 +66,12 @@ public class VulkanImage {
         this.format = format;
         this.usage = usage;
         this.aspect = getAspect(this.format);
+        this.viewType = VK_IMAGE_VIEW_TYPE_2D;
 
         this.size = width * height * formatSize;
+        this.levelImageViews = new long[mipLevels];
 
-        this.sampler = SamplerManager.getTextureSampler((byte) this.mipLevels, (byte) 0);
+        this.sampler = SamplerManager.getDefaultSampler();
     }
 
     private VulkanImage(Builder builder) {
@@ -78,31 +79,24 @@ public class VulkanImage {
         this.mipLevels = builder.mipLevels;
         this.width = builder.width;
         this.height = builder.height;
+        this.arrayLayers = builder.arrayLayers;
         this.formatSize = builder.formatSize;
         this.format = builder.format;
         this.usage = builder.usage;
         this.aspect = getAspect(this.format);
+        this.viewType = builder.viewType;
 
         this.size = width * height * formatSize;
+        this.levelImageViews = new long[builder.mipLevels];
     }
 
     public static VulkanImage createTextureImage(Builder builder) {
         VulkanImage image = new VulkanImage(builder);
 
         image.createImage();
-        image.mainImageView = createImageView(image.id, builder.format, image.aspect, builder.mipLevels);
+        image.mainImageView = createImageView(image.id, image.viewType, image.format, image.aspect, image.arrayLayers, 0, image.mipLevels);
 
-        image.sampler = SamplerManager.getTextureSampler(builder.mipLevels, builder.samplerFlags);
-
-        if (builder.levelViews) {
-            image.levelImageViews = new long[builder.mipLevels];
-
-            for (int i = 0; i < builder.mipLevels; ++i) {
-                image.levelImageViews[i] = createImageView(image.id, image.format, image.aspect, i, 1);
-            }
-        }
-
-        IMAGES.put(image.id, image);
+        image.sampler = SamplerManager.getSampler(builder.clamp, builder.linearFiltering, builder.mipLevels - 1);
 
         IMAGES.put(image.id, image);
 
@@ -111,11 +105,11 @@ public class VulkanImage {
 
     public static VulkanImage createDepthImage(int format, int width, int height, int usage, boolean blur, boolean clamp) {
         VulkanImage image = VulkanImage.builder(width, height)
-                .setFormat(format)
-                .setUsage(usage)
-                .setLinearFiltering(blur)
-                .setClamp(clamp)
-                .createVulkanImage();
+                                       .setFormat(format)
+                                       .setUsage(usage)
+                                       .setLinearFiltering(blur)
+                                       .setClamp(clamp)
+                                       .createVulkanImage();
 
         return image;
     }
@@ -134,7 +128,6 @@ public class VulkanImage {
                                            .createVulkanImage();
             image.uploadSubTextureAsync(0, 0, image.width, image.height, 0, 0, 0, 0, image.width, buffer);
             return image;
-//            return createTextureImage(1, 1, 4, false, false, buffer);
         }
     }
 
@@ -143,12 +136,15 @@ public class VulkanImage {
             LongBuffer pTextureImage = stack.mallocLong(1);
             PointerBuffer pAllocation = stack.pointers(0L);
 
-            MemoryManager.getInstance().createImage(width, height, mipLevels,
-                    format, VK_IMAGE_TILING_OPTIMAL,
-                    usage,
-                    VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                    pTextureImage,
-                    pAllocation);
+            int flags = viewType == VK_IMAGE_VIEW_TYPE_CUBE ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
+
+            MemoryManager.getInstance()
+                         .createImage(width, height, arrayLayers, mipLevels,
+                                      format, VK_IMAGE_TILING_OPTIMAL,
+                                      usage, flags,
+                                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                                      pTextureImage,
+                                      pAllocation);
 
             id = pTextureImage.get(0);
             allocation = pAllocation.get(0);
@@ -182,24 +178,22 @@ public class VulkanImage {
         };
     }
 
-    public static long createImageView(long image, int format, int aspectFlags, int mipLevels) {
-        return createImageView(image, format, aspectFlags, 0, mipLevels);
+    public static long createImageView(long image, int format, int aspectFlags, int arrayLayers, int mipLevels) {
+        return createImageView(image, VK_IMAGE_VIEW_TYPE_2D, format, aspectFlags, arrayLayers, 0, mipLevels);
     }
 
-    public static long createImageView(long image, int format, int aspectFlags, int baseMipLevel, int mipLevels) {
-
+    public static long createImageView(long image, int viewType, int format, int aspectFlags, int arrayLayers, int baseMipLevel, int mipLevels) {
         try (MemoryStack stack = stackPush()) {
-
             VkImageViewCreateInfo viewInfo = VkImageViewCreateInfo.calloc(stack);
             viewInfo.sType(VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO);
             viewInfo.image(image);
-            viewInfo.viewType(VK_IMAGE_VIEW_TYPE_2D);
+            viewInfo.viewType(viewType);
             viewInfo.format(format);
             viewInfo.subresourceRange().aspectMask(aspectFlags);
             viewInfo.subresourceRange().baseMipLevel(baseMipLevel);
             viewInfo.subresourceRange().levelCount(mipLevels);
             viewInfo.subresourceRange().baseArrayLayer(0);
-            viewInfo.subresourceRange().layerCount(1);
+            viewInfo.subresourceRange().layerCount(arrayLayers);
 
             LongBuffer pImageView = stack.mallocLong(1);
 
@@ -211,13 +205,36 @@ public class VulkanImage {
         }
     }
 
-    public void uploadSubTextureAsync(int mipLevel, int width, int height, int xOffset, int yOffset, int unpackSkipRows, int unpackSkipPixels, int unpackRowLength, ByteBuffer buffer) {
-        this.uploadSubTextureAsync(mipLevel, width, height,
-                                   xOffset, yOffset, unpackSkipRows, unpackSkipPixels, unpackRowLength,
+    public void uploadSubTextureAsync(int mipLevel,
+                                      int width, int height,
+                                      int xOffset, int yOffset,
+                                      int unpackSkipRows, int unpackSkipPixels, int unpackRowLength,
+                                      ByteBuffer buffer)
+    {
+        this.uploadSubTextureAsync(mipLevel, 0, width, height,
+                                   xOffset, yOffset,
+                                   unpackSkipRows, unpackSkipPixels, unpackRowLength,
                                    MemoryUtil.memAddress(buffer));
     }
 
-    public void uploadSubTextureAsync(int mipLevel, int width, int height, int xOffset, int yOffset, int unpackSkipRows, int unpackSkipPixels, int unpackRowLength, long srcPtr) {
+    public void uploadSubTextureAsync(int mipLevel, int arrayLayer,
+                                      int width, int height,
+                                      int xOffset, int yOffset,
+                                      int unpackSkipRows, int unpackSkipPixels, int unpackRowLength,
+                                      ByteBuffer buffer)
+    {
+        this.uploadSubTextureAsync(mipLevel, arrayLayer, width, height,
+                                   xOffset, yOffset,
+                                   unpackSkipRows, unpackSkipPixels, unpackRowLength,
+                                   MemoryUtil.memAddress(buffer));
+    }
+
+    public void uploadSubTextureAsync(int mipLevel, int arrayLayer,
+                                      int width, int height,
+                                      int xOffset, int yOffset,
+                                      int unpackSkipRows, int unpackSkipPixels, int unpackRowLength,
+                                      long srcPtr)
+    {
         long uploadSize = (long) (unpackRowLength * height - unpackSkipPixels) * this.formatSize;
 
         StagingBuffer stagingBuffer = Vulkan.getStagingBuffer();
@@ -242,7 +259,8 @@ public class VulkanImage {
 
             final int srcOffset = (int) (stagingBuffer.getOffset());
 
-            ImageUtil.copyBufferToImageCmd(stack, commandBuffer, bufferId, this.id, mipLevel, width, height, xOffset, yOffset,
+            ImageUtil.copyBufferToImageCmd(stack, commandBuffer, bufferId, this.id,
+                                           arrayLayer, mipLevel, width, height, xOffset, yOffset,
                                            srcOffset, unpackRowLength, height);
 
             ImageUtil.imageTransferMemoryBarrier(stack, commandBuffer, this, mipLevel);
@@ -274,20 +292,8 @@ public class VulkanImage {
         transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     }
 
-    public void updateTextureSampler(boolean blur, boolean clamp, boolean mipmaps) {
-        byte flags = blur ? LINEAR_FILTERING_BIT : 0;
-        flags |= clamp ? CLAMP_BIT : 0;
-        flags |= (byte) (mipmaps ? USE_MIPMAPS_BIT | MIPMAP_LINEAR_FILTERING_BIT : 0);
-
-        this.updateTextureSampler(flags);
-    }
-
-    public void updateTextureSampler(byte flags) {
-        updateTextureSampler(this.mipLevels - 1, flags);
-    }
-
-    public void updateTextureSampler(int maxLod, byte flags) {
-        this.sampler = SamplerManager.getTextureSampler((byte) maxLod, flags);
+    public void setSampler(long sampler) {
+        this.sampler = sampler;
     }
 
     public void transitionImageLayout(MemoryStack stack, VkCommandBuffer commandBuffer, int newLayout) {
@@ -296,7 +302,6 @@ public class VulkanImage {
 
     public static void transitionImageLayout(MemoryStack stack, VkCommandBuffer commandBuffer, VulkanImage image, int newLayout) {
         if (image.currentLayout == newLayout) {
-//            System.out.println("new layout is equal to current layout");
             return;
         }
 
@@ -358,13 +363,13 @@ public class VulkanImage {
         }
 
         transitionLayout(stack, commandBuffer, image, image.currentLayout, newLayout,
-                sourceStage, srcAccessMask, destinationStage, dstAccessMask);
+                         sourceStage, srcAccessMask, destinationStage, dstAccessMask);
     }
 
     public static void transitionLayout(MemoryStack stack, VkCommandBuffer commandBuffer, VulkanImage image, int oldLayout, int newLayout,
                                         int sourceStage, int srcAccessMask, int destinationStage, int dstAccessMask) {
         transitionLayout(stack, commandBuffer, image, 0, oldLayout, newLayout,
-                sourceStage, srcAccessMask, destinationStage, dstAccessMask);
+                         sourceStage, srcAccessMask, destinationStage, dstAccessMask);
     }
 
     public static void transitionLayout(MemoryStack stack, VkCommandBuffer commandBuffer, VulkanImage image, int baseLevel, int oldLayout, int newLayout,
@@ -389,11 +394,11 @@ public class VulkanImage {
         barrier.dstAccessMask(dstAccessMask);
 
         vkCmdPipelineBarrier(commandBuffer,
-                sourceStage, destinationStage,
-                0,
-                null,
-                null,
-                barrier);
+                             sourceStage, destinationStage,
+                             0,
+                             null,
+                             null,
+                             barrier);
 
         image.currentLayout = newLayout;
     }
@@ -416,9 +421,11 @@ public class VulkanImage {
 
         if (this.levelImageViews != null)
             Arrays.stream(this.levelImageViews).forEach(
-                    imageView -> vkDestroyImageView(Vulkan.getVkDevice(), this.mainImageView, null));
-
-        IMAGES.remove(this.id);
+                    imageView -> {
+                        if (imageView != 0L) {
+                            vkDestroyImageView(Vulkan.getVkDevice(), imageView, null);
+                        }
+                    });
 
         IMAGES.remove(this.id);
 
@@ -470,21 +477,10 @@ public class VulkanImage {
         return imageView;
     }
 
-    public long getImageView(int format) {
-        if (this.format == format) {
-            return this.mainImageView;
-        }
-
-        long imageView = this.imageViews.get(format);
-        if (imageView == VK_NULL_HANDLE) {
-            imageView = createImageView(this.id, VK_IMAGE_VIEW_TYPE_2D, format, this.aspect, this.arrayLayers, 0, this.mipLevels);
-            this.imageViews.put(format, imageView);
-        }
-
-        return imageView;
-    }
-
     public long getLevelImageView(int i) {
+        if (this.levelImageViews[i] == 0L) {
+            this.levelImageViews[i] = createImageView(this.id, VK_IMAGE_VIEW_TYPE_2D, this.format, this.aspect, this.arrayLayers, i, 1);
+        }
         return levelImageViews[i];
     }
 
@@ -515,12 +511,15 @@ public class VulkanImage {
         String name;
         int format = VulkanImage.DefaultFormat;
         int formatSize;
+        int arrayLayers = 1;
         byte mipLevels = 1;
         int usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        int viewType = VK_IMAGE_VIEW_TYPE_2D;
 
-        byte samplerFlags = 0;
-
-        boolean levelViews = false;
+        // Sampler settings
+        boolean linearFiltering = false;
+        boolean clamp = false;
+        int reductionMode = -1;
 
         public Builder(int width, int height) {
             this.width = width;
@@ -537,12 +536,13 @@ public class VulkanImage {
             return this;
         }
 
+        public Builder setArrayLayers(int n) {
+            this.arrayLayers = (byte) n;
+            return this;
+        }
+
         public Builder setMipLevels(int n) {
             this.mipLevels = (byte) n;
-
-            if (n > 1)
-                this.samplerFlags |= USE_MIPMAPS_BIT | MIPMAP_LINEAR_FILTERING_BIT;
-
             return this;
         }
 
@@ -556,23 +556,23 @@ public class VulkanImage {
             return this;
         }
 
+        public Builder setViewType(int viewType) {
+            this.viewType = viewType;
+            return this;
+        }
+
         public Builder setLinearFiltering(boolean b) {
-            this.samplerFlags |= b ? LINEAR_FILTERING_BIT : 0;
+            this.linearFiltering = b;
             return this;
         }
 
         public Builder setClamp(boolean b) {
-            this.samplerFlags |= b ? CLAMP_BIT : 0;
+            this.clamp = b;
             return this;
         }
 
-        public Builder setSamplerReductionModeMin() {
-            this.samplerFlags = REDUCTION_MIN_BIT | LINEAR_FILTERING_BIT;
-            return this;
-        }
-
-        public Builder setLevelViews(boolean b) {
-            this.levelViews = b;
+        public Builder setSamplerReductionMode(int reductionMode) {
+            this.reductionMode = reductionMode;
             return this;
         }
 
@@ -593,7 +593,6 @@ public class VulkanImage {
                 case VK_FORMAT_R16G16B16A16_SFLOAT -> 8;
 
                 default -> throw new IllegalArgumentException(String.format("Unxepcted format: %s", format));
-//                default -> 0;
             };
         }
     }
