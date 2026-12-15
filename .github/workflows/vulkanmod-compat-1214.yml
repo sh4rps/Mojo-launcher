@@ -14,17 +14,11 @@ jobs:
         working-directory: vulkanmod-compat-1214
         run: |
           chmod +x gradlew
-          ./gradlew build --stacktrace > /tmp/build.log 2>&1
+          ./gradlew build --stacktrace > /tmp/build.log 2>&1 || true
+          echo "---- tail of build log ----"
           tail -c 60000 /tmp/build.log
-        continue-on-error: true
-      - name: Save full log
-        if: always()
-        run: cp /tmp/build.log vulkanmod-compat-1214-build.log || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: build-log
-          path: vulkanmod-compat-1214-build.log
+          echo "---- grep errors ----"
+          grep -n "error:\|FAILED\|BUILD FAILED\|Caused by" /tmp/build.log | head -150 || true
       - name: Release (only if jar exists)
         if: always()
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
