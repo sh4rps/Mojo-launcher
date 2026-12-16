@@ -11,10 +11,6 @@ public abstract class AlignedStruct {
     protected int size;
 
     protected AlignedStruct(List<Uniform.Info> infoList, int size) {
-        if (size <= 0) {
-            throw new IllegalArgumentException("Struct size cannot be <= 0");
-        }
-
         this.size = size;
 
         if (infoList == null)
@@ -40,63 +36,38 @@ public abstract class AlignedStruct {
         return size;
     }
 
-    public static Builder builder() {
-        return new Builder();
-    }
-
     public static class Builder {
+
         final List<Uniform.Info> uniforms = new ArrayList<>();
         protected int currentOffset = 0;
 
-        public Builder addUniform(String type, String name, int count) {
+        public void addUniformInfo(String type, String name, int count) {
             Uniform.Info info = Uniform.createUniformInfo(type, name, count);
-            this.addUniform(info);
-
-            return this;
+            addUniformInfo(info);
         }
 
-        public Builder addUniform(String type, String name) {
+        public void addUniformInfo(String type, String name) {
             Uniform.Info info = Uniform.createUniformInfo(type, name);
-            addUniform(info);
-
-            return this;
+            addUniformInfo(info);
         }
 
-        public Builder addUniform(Uniform.Info uniformInfo) {
+        public void addUniformInfo(Uniform.Info uniformInfo) {
             this.currentOffset = uniformInfo.computeAlignmentOffset(this.currentOffset);
             this.currentOffset += uniformInfo.size;
             this.uniforms.add(uniformInfo);
-
-            return this;
         }
 
         public UBO buildUBO(int binding, int stages) {
-            return this.buildUBO("UBO: %d".formatted(binding), binding, stages);
+            //offset is expressed in floats/ints
+            return new UBO(binding, stages, this.currentOffset * 4, this.uniforms);
         }
 
-        public UBO buildUBO(String name, int binding, int stages) {
-           return this.buildUBO(name, binding, stages, this.currentOffset * 4);
-        }
-
-        public UBO buildUBO(String name, int binding, int stages, int size) {
-            return new UBO(name, binding, stages, size, this.uniforms);
-        }
-
-        public PushConstants buildPushConstant(int stages) {
+        public PushConstants buildPushConstant() {
             if (this.uniforms.isEmpty()) {
                 return null;
             }
 
-            int size = this.currentOffset * 4;
-            return this.buildPushConstant(stages, size);
-        }
-
-        public PushConstants buildPushConstant(int stages, int size) {
-            return new PushConstants(stages, this.uniforms, size);
-        }
-
-        public int getSize() {
-            return this.currentOffset * 4;
+            return new PushConstants(this.uniforms, this.currentOffset * 4);
         }
 
     }

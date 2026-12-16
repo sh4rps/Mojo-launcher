@@ -17,18 +17,12 @@ public class ImageUploadHelper {
     }
 
     public void submitCommands() {
-        this.submitCommands(true);
-    }
-
-    public void submitCommands(boolean useSemaphore) {
         if (this.currentCmdBuffer == null) {
             return;
         }
 
-        SpriteUpdateUtil.transitionLayouts();
-
-        queue.submitCommands(this.currentCmdBuffer, useSemaphore);
-        Synchronization.INSTANCE.addCommandBuffer(this.currentCmdBuffer, useSemaphore);
+        long fence = queue.submitCommands(this.currentCmdBuffer);
+        Synchronization.INSTANCE.addCommandBuffer(this.currentCmdBuffer);
 
         this.currentCmdBuffer = null;
     }

@@ -2,6 +2,8 @@ package net.vulkanmod.mixin.render.clouds;
 
 import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
 import com.mojang.blaze3d.framegraph.FramePass;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.resource.ResourceHandle;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.*;
@@ -10,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 import net.vulkanmod.render.profiling.Profiler;
 import net.vulkanmod.render.sky.CloudRenderer;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,13 +25,12 @@ public abstract class LevelRendererM {
     @Shadow private @Nullable ClientLevel level;
     @Shadow @Final private LevelTargetBundle targets;
 
-    @Unique private CloudRenderer vmCloudRenderer;
+    @Unique private CloudRenderer cloudRenderer;
 
     @Inject(method = "addCloudsPass", at = @At("HEAD"), cancellable = true)
-    public void addCloudsPass(FrameGraphBuilder frameGraphBuilder, CloudStatus cloudStatus, Vec3 camPos, long gameTime, float partialTicks,
-                              int cloudColor, float cloudHeight, CallbackInfo ci) {
-        if (this.vmCloudRenderer == null) {
-            this.vmCloudRenderer = new CloudRenderer();
+    public void addCloudsPass(FrameGraphBuilder frameGraphBuilder, Matrix4f modelView, Matrix4f projection, CloudStatus cloudStatus, Vec3 camPos, float partialTicks, int i, float g, CallbackInfo ci) {
+        if (this.cloudRenderer == null) {
+            this.cloudRenderer = new CloudRenderer();
         }
 
         FramePass framePass = frameGraphBuilder.addPass("clouds");
@@ -38,13 +40,18 @@ public abstract class LevelRendererM {
             this.targets.main = framePass.readsAndWrites(this.targets.main);
         }
 
+        ResourceHandle<RenderTarget> resourceHandle = this.targets.clouds;
         framePass.executes(() -> {
             Profiler profiler = Profiler.getMainProfiler();
             profiler.push("Clouds");
 
-            this.vmCloudRenderer.renderClouds(cloudHeight, cloudColor,
-                                              camPos.x(), camPos.y(), camPos.z(),
-                                            gameTime, partialTicks);
+            if (resourceHandle != null) {
+                resourceHandle.get().setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
+                resourceHandle.get().clear();
+            }
+
+            this.cloudRenderer.renderClouds(this.level, modelView, projection, this.ticks, partialTicks,
+                                            camPos.x(), camPos.y(), camPos.z());
 
             profiler.pop();
         });
@@ -54,15 +61,15 @@ public abstract class LevelRendererM {
 
     @Inject(method = "allChanged", at = @At("RETURN"))
     private void onAllChanged(CallbackInfo ci) {
-        if (this.vmCloudRenderer != null) {
-            this.vmCloudRenderer.resetBuffer();
+        if (this.cloudRenderer != null) {
+            this.cloudRenderer.resetBuffer();
         }
     }
 
     @Inject(method = "onResourceManagerReload", at = @At("RETURN"))
     private void onReload(ResourceManager resourceManager, CallbackInfo ci) {
-        if (this.vmCloudRenderer != null) {
-            this.vmCloudRenderer.loadTexture();
+        if (this.cloudRenderer != null) {
+            this.cloudRenderer.loadTexture();
         }
     }
 
