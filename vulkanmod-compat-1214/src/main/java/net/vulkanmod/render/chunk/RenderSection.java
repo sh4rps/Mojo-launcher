@@ -2,6 +2,7 @@ package net.vulkanmod.render.chunk;
 
 import com.google.common.collect.Sets;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.vulkanmod.render.chunk.buffer.AreaBuffer;
@@ -18,7 +19,6 @@ import net.vulkanmod.render.chunk.cull.QuadFacing;
 import net.vulkanmod.render.chunk.graph.GraphDirections;
 import net.vulkanmod.render.chunk.util.Util;
 import net.vulkanmod.render.vertex.TerrainRenderType;
-import org.joml.Vector3d;
 
 import java.util.Collection;
 import java.util.Set;
@@ -201,7 +201,7 @@ public class RenderSection {
         adjacent.adjDirs &= (byte) ~(1 << Util.getOppositeDirIdx((byte) direction));
     }
 
-    public boolean resortTransparency(TaskDispatcher taskDispatcher, Vector3d cameraPos) {
+    public boolean resortTransparency(TaskDispatcher taskDispatcher) {
         CompiledSection compiledSection = this.getCompiledSection();
 
         if (this.compileStatus.sortTask != null) {
@@ -211,14 +211,14 @@ public class RenderSection {
         if (!compiledSection.hasTransparencyState()) {
             return false;
         } else {
-            this.compileStatus.sortTask = ChunkTask.createSortTask(this, cameraPos);
+            this.compileStatus.sortTask = new SortTransparencyTask(this);
             taskDispatcher.schedule(this.compileStatus.sortTask);
             return true;
         }
     }
 
-    public boolean rebuildChunkAsync(TaskDispatcher dispatcher, RenderRegionBuilder renderRegionCache, Vector3d cameraPos) {
-        BuildTask chunkCompileTask = this.createCompileTask(renderRegionCache, cameraPos);
+    public boolean rebuildChunkAsync(TaskDispatcher dispatcher, RenderRegionBuilder renderRegionCache) {
+        BuildTask chunkCompileTask = this.createCompileTask(renderRegionCache);
 
         if (chunkCompileTask == null)
             return false;
@@ -231,7 +231,7 @@ public class RenderSection {
     public void rebuildChunkSync(TaskDispatcher dispatcher, RenderRegionBuilder renderRegionCache) {
     }
 
-    public BuildTask createCompileTask(RenderRegionBuilder renderRegionCache, Vector3d cameraPos) {
+    public BuildTask createCompileTask(RenderRegionBuilder renderRegionCache) {
         boolean flag = this.cancelTasks();
 
         Level level = WorldRenderer.getLevel();
@@ -245,7 +245,7 @@ public class RenderSection {
         RenderRegion renderRegion = renderRegionCache.createRegion(level, secX, secY, secZ);
 
         boolean flag1 = this.compileStatus.compiledSection == CompiledSection.UNCOMPILED;
-        this.compileStatus.buildTask = ChunkTask.createBuildTask(this, renderRegion, cameraPos, !flag1 || flag);
+        this.compileStatus.buildTask = ChunkTask.createBuildTask(this, renderRegion, !flag1 || flag);
         return this.compileStatus.buildTask;
     }
 
@@ -298,7 +298,7 @@ public class RenderSection {
             AreaBuffer areaBuffer = drawBuffers.getAreaBuffer(renderType);
             int vertexOffset = DrawParametersBuffer.getVertexOffset(ptr);
             if (areaBuffer != null && vertexOffset != -1) {
-                int segmentOffset = vertexOffset * drawBuffers.vertexSize;
+                int segmentOffset = vertexOffset * DrawBuffers.VERTEX_SIZE;
                 areaBuffer.setSegmentFree(segmentOffset);
             }
 

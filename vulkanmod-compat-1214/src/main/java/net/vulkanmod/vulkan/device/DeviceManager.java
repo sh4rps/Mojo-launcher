@@ -11,9 +11,7 @@ import org.lwjgl.vulkan.*;
 
 import java.nio.IntBuffer;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import static java.util.stream.Collectors.toSet;
 import static net.vulkanmod.vulkan.queue.Queue.findQueueFamilies;
@@ -35,12 +33,10 @@ public abstract class DeviceManager {
 
     public static Device device;
 
-    private static VkPhysicalDeviceProperties deviceProperties;
-    private static VkPhysicalDeviceMemoryProperties memoryProperties;
+    public static VkPhysicalDeviceProperties deviceProperties;
+    public static VkPhysicalDeviceMemoryProperties memoryProperties;
 
-    private static Set<String> enabledExtensions;
-    private static SurfaceProperties surfaceProperties;
-    public static boolean fullScreenExclusiveControl = false;
+    public static SurfaceProperties surfaceProperties;
 
     static GraphicsQueue graphicsQueue;
     static PresentQueue presentQueue;
@@ -91,7 +87,7 @@ public abstract class DeviceManager {
 
         List<Device> devices = new ObjectArrayList<>();
         for (Device device : availableDevices) {
-            if (isDeviceSuitable(device)) {
+            if (isDeviceSuitable(device.physicalDevice)) {
                 devices.add(device);
             }
         }
@@ -111,13 +107,9 @@ public abstract class DeviceManager {
             }
 
             physicalDevice = DeviceManager.device.physicalDevice;
-            Vulkan.deviceApiVersion = Math.min(DeviceManager.device.apiVersionRaw, Vulkan.instanceApiVersion);
-            Vulkan.DYNAMIC_RENDERING = DeviceManager.device.hasExtension("VK_KHR_dynamic_rendering")
-                    && Vulkan.deviceApiVersion >= org.lwjgl.vulkan.VK11.VK_API_VERSION_1_1;
-            Initializer.LOGGER.info("[compat] device api " + Vulkan.deviceApiVersion + ", dynamic rendering " + Vulkan.DYNAMIC_RENDERING);
 
             // Get device properties
-            deviceProperties = device.properties();
+            deviceProperties = device.properties;
 
             memoryProperties = VkPhysicalDeviceMemoryProperties.malloc();
             vkGetPhysicalDeviceMemoryProperties(physicalDevice, memoryProperties);
@@ -136,7 +128,7 @@ public abstract class DeviceManager {
         for (Device device : suitableDevices) {
             currentDevice = device;
 
-            int deviceType = device.properties().deviceType();
+            int deviceType = device.properties.deviceType();
             if (deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
                 flag = true;
                 break;
@@ -161,7 +153,6 @@ public abstract class DeviceManager {
 
     public static void createLogicalDevice() {
         try (MemoryStack stack = stackPush()) {
-            HashSet<String> enabledExtensionsEarly = new HashSet<>();
 
             net.vulkanmod.vulkan.queue.Queue.QueueFamilyIndices indices = findQueueFamilies(physicalDevice);
 
@@ -180,13 +171,8 @@ public abstract class DeviceManager {
             deviceVulkan11Features.sType$Default();
             deviceVulkan11Features.shaderDrawParameters(device.isDrawIndirectSupported());
 
-            VkPhysicalDeviceVulkan12Features deviceVulkan12Features = VkPhysicalDeviceVulkan12Features.calloc(stack);
-            deviceVulkan12Features.sType$Default();
-            deviceVulkan12Features.hostQueryReset(Vulkan.deviceApiVersion >= VK_API_VERSION_1_2);
-
             VkPhysicalDeviceFeatures2 deviceFeatures = VkPhysicalDeviceFeatures2.calloc(stack);
             deviceFeatures.sType$Default();
-            // (compat) only enable what the GPU really has
             deviceFeatures.features().samplerAnisotropy(device.availableFeatures.features().samplerAnisotropy());
             deviceFeatures.features().logicOp(device.availableFeatures.features().logicOp());
             // TODO: Disable indirect draw option if unsupported.
@@ -198,75 +184,48 @@ public abstract class DeviceManager {
                 VRenderSystem.canSetLineWidth = true;
             }
 
-            if (device.availableFeatures12.samplerFilterMinmax()) {
-                deviceVulkan12Features.samplerFilterMinmax(true);
-            }
-
             VkDeviceCreateInfo createInfo = VkDeviceCreateInfo.calloc(stack);
             createInfo.sType$Default();
             createInfo.sType(VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO);
             createInfo.pQueueCreateInfos(queueCreateInfos);
             createInfo.pEnabledFeatures(deviceFeatures.features());
-            boolean devV12 = Vulkan.deviceApiVersion >= VK_API_VERSION_1_2;
-            if (devV12) {
-                createInfo.pNext(deviceVulkan11Features);
-                createInfo.pNext(deviceVulkan12Features);
-            }
+            createInfo.pNext(deviceVulkan11Features);
 
             if (Vulkan.DYNAMIC_RENDERING) {
-                enabledExtensionsEarly.add("VK_KHR_dynamic_rendering");
                 VkPhysicalDeviceDynamicRenderingFeaturesKHR dynamicRenderingFeaturesKHR = VkPhysicalDeviceDynamicRenderingFeaturesKHR.calloc(stack);
                 dynamicRenderingFeaturesKHR.sType$Default();
                 dynamicRenderingFeaturesKHR.dynamicRendering(true);
 
-                if (devV12) deviceVulkan11Features.pNext(dynamicRenderingFeaturesKHR.address());
-                else createInfo.pNext(dynamicRenderingFeaturesKHR.address());
+                deviceVulkan11Features.pNext(dynamicRenderingFeaturesKHR.address());
+
+//                //Vulkan 1.3 dynamic rendering
+//                VkPhysicalDeviceVulkan13Features deviceVulkan13Features = VkPhysicalDeviceVulkan13Features.calloc(stack);
+//                deviceVulkan13Features.sType$Default();
+//                if(!deviceInfo.availableFeatures13.dynamicRendering())
+//                    throw new RuntimeException("Device does not support dynamic rendering feature.");
+//
+//                deviceVulkan13Features.dynamicRendering(true);
+//                createInfo.pNext(deviceVulkan13Features);
+//                deviceVulkan13Features.pNext(deviceVulkan11Features.address());
             }
 
-            HashSet<String> enabledExtensions = new HashSet<>(Vulkan.REQUIRED_DEVICE_EXTENSIONS);
-            enabledExtensions.addAll(enabledExtensionsEarly);
+            createInfo.ppEnabledExtensionNames(asPointerBuffer(Vulkan.REQUIRED_EXTENSION));
 
-            if (device.hasExtension("VK_KHR_portability_subset")) {
-                enabledExtensions.add("VK_KHR_portability_subset");
-            }
+//            Configuration.DEBUG_FUNCTIONS.set(true);
 
-            // TODO: checkpoint extension
-            if (device.hasExtension("VK_AMD_buffer_marker")) {
-                enabledExtensions.add("VK_AMD_buffer_marker");
-            } else if (device.hasExtension("VK_NV_device_diagnostic_checkpoints")) {
-                enabledExtensions.add("VK_NV_device_diagnostic_checkpoints");
-            }
-
-            fullScreenExclusiveControl = false;
-            if (Vulkan.surfaceCapabilities2Supported) {
-                if (device.hasExtension(EXTFullScreenExclusive.VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME)) {
-                    enabledExtensions.add(EXTFullScreenExclusive.VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME);
-                    fullScreenExclusiveControl = true;
-                    Initializer.LOGGER.info("VK_EXT_full_screen_exclusive enabled: opting out of full screen exclusive control");
-                }
-            }
-
-            createInfo.ppEnabledExtensionNames(asPointerBuffer(enabledExtensions));
-
-            if (device.hasExtension("VK_EXT_multi_draw")) {
-                enabledExtensions.add("VK_EXT_multi_draw");
-            }
-
-            createInfo.ppEnabledExtensionNames(asPointerBuffer(enabledExtensions));
+            createInfo.ppEnabledLayerNames(Vulkan.ENABLE_VALIDATION_LAYERS ? asPointerBuffer(Vulkan.VALIDATION_LAYERS) : null);
 
             PointerBuffer pDevice = stack.pointers(VK_NULL_HANDLE);
 
             int res = vkCreateDevice(physicalDevice, createInfo, null, pDevice);
             Vulkan.checkResult(res, "Failed to create logical device");
 
-            vkDevice = new VkDevice(pDevice.get(0), physicalDevice, createInfo, Vulkan.deviceApiVersion);
+            vkDevice = new VkDevice(pDevice.get(0), physicalDevice, createInfo, VK_API_VERSION_1_2);
 
             graphicsQueue = new GraphicsQueue(stack, indices.graphicsFamily);
             transferQueue = new TransferQueue(stack, indices.transferFamily);
             presentQueue = new PresentQueue(stack, indices.presentFamily);
             computeQueue = new ComputeQueue(stack, indices.computeFamily);
-
-            DeviceManager.enabledExtensions = enabledExtensions;
         }
     }
 
@@ -274,6 +233,7 @@ public abstract class DeviceManager {
         PointerBuffer glfwExtensions = glfwGetRequiredInstanceExtensions();
 
         if (Vulkan.ENABLE_VALIDATION_LAYERS) {
+
             MemoryStack stack = stackGet();
 
             PointerBuffer extensions = stack.mallocPointer(glfwExtensions.capacity() + 1);
@@ -288,31 +248,32 @@ public abstract class DeviceManager {
         return glfwExtensions;
     }
 
-    private static boolean isDeviceSuitable(Device device) {
+    private static boolean isDeviceSuitable(VkPhysicalDevice device) {
         try (MemoryStack stack = stackPush()) {
-            Queue.QueueFamilyIndices indices = findQueueFamilies(device.physicalDevice);
+            Queue.QueueFamilyIndices indices = findQueueFamilies(device);
 
-            VkExtensionProperties.Buffer availableExtensions = device.extensionProperties;
+            VkExtensionProperties.Buffer availableExtensions = getAvailableExtension(stack, device);
             boolean extensionsSupported = availableExtensions.stream()
-                                                             .map(VkExtensionProperties::extensionNameString)
-                                                             .collect(toSet())
-                                                             .containsAll(Vulkan.REQUIRED_DEVICE_EXTENSIONS);
+                    .map(VkExtensionProperties::extensionNameString)
+                    .collect(toSet())
+                    .containsAll(Vulkan.REQUIRED_EXTENSION);
 
             boolean swapChainAdequate = false;
 
             if (extensionsSupported) {
-                SurfaceProperties surfaceProperties = querySurfaceProperties(device.physicalDevice, stack);
+                SurfaceProperties surfaceProperties = querySurfaceProperties(device, stack);
                 swapChainAdequate = surfaceProperties.formats.hasRemaining() && surfaceProperties.presentModes.hasRemaining();
             }
 
-            VkPhysicalDeviceFeatures supportedFeatures = device.availableFeatures.features();
+            VkPhysicalDeviceFeatures supportedFeatures = VkPhysicalDeviceFeatures.malloc(stack);
+            vkGetPhysicalDeviceFeatures(device, supportedFeatures);
             boolean anisotropicFilterSupported = supportedFeatures.samplerAnisotropy();
 
             return indices.isSuitable() && extensionsSupported && swapChainAdequate;
         }
     }
 
-    public static VkExtensionProperties.Buffer getAvailableExtension(MemoryStack stack, VkPhysicalDevice device) {
+    private static VkExtensionProperties.Buffer getAvailableExtension(MemoryStack stack, VkPhysicalDevice device) {
         IntBuffer extensionCount = stack.ints(0);
         vkEnumerateDeviceExtensionProperties(device, (String) null, extensionCount, null);
 
@@ -326,7 +287,7 @@ public abstract class DeviceManager {
     // Nvidia performs best with 24 bit depth, while AMD is most performant with 32-bit float
     public static int findDepthFormat(boolean use24BitsDepthFormat) {
         int[] formats = use24BitsDepthFormat ? new int[]
-                                               {VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_X8_D24_UNORM_PACK32, VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT}
+                {VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_X8_D24_UNORM_PACK32, VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT}
                 : new int[]{VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT};
 
         return findSupportedFormat(
@@ -375,7 +336,7 @@ public abstract class DeviceManager {
             stringBuilder.append("\t\tVulkan Version: %s\n".formatted(device.vkVersion));
 
             stringBuilder.append("\t\t");
-            var unsupportedExtensions = device.getUnsupportedExtensions(Vulkan.REQUIRED_DEVICE_EXTENSIONS);
+            var unsupportedExtensions = device.getUnsupportedExtensions(Vulkan.REQUIRED_EXTENSION);
             if (unsupportedExtensions.isEmpty()) {
                 stringBuilder.append("All required extensions are supported\n");
             } else {
@@ -410,23 +371,8 @@ public abstract class DeviceManager {
         return computeQueue;
     }
 
-    public static VkPhysicalDeviceProperties deviceProperties() {
-        return deviceProperties;
-    }
-
-    public static VkPhysicalDeviceMemoryProperties memoryProperties() {
-        return memoryProperties;
-    }
-
-    public static Set<String> enabledExtensions() {
-        return enabledExtensions;
-    }
-
-    public static SurfaceProperties surfaceProperties() {
-        return surfaceProperties;
-    }
-
     public static SurfaceProperties querySurfaceProperties(VkPhysicalDevice device, MemoryStack stack) {
+
         long surface = Vulkan.getSurface();
         SurfaceProperties details = new SurfaceProperties();
 

@@ -48,7 +48,7 @@ public abstract class ImageUtil {
                                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                                      pStagingBuffer, pStagingAllocation);
 
-            copyImageToBuffer(stack, commandBuffer.getHandle(), pStagingBuffer.get(0), image.getId(), 0, image.width,
+            copyImageToBufferCmd(stack, commandBuffer.getHandle(), pStagingBuffer.get(0), image.getId(), 0, image.width,
                               image.height, 0, 0, 0, 0, 0);
             image.transitionImageLayout(stack, commandBuffer.getHandle(), prevLayout);
 
@@ -62,17 +62,16 @@ public abstract class ImageUtil {
         }
     }
 
-    public static void copyImageToBuffer(Buffer buffer, VulkanImage image, int mipLevel,
+    public static void copyImageToBuffer(VulkanImage image, Buffer buffer, int mipLevel,
                                          int width, int height, int xOffset, int yOffset,
-                                         long bufferOffset, int bufferRowLength, int bufferImageHeight
-    ) {
+                                         int bufferOffset, int bufferRowLength, int bufferImageHeight) {
         try (MemoryStack stack = stackPush()) {
             int prevLayout = image.getCurrentLayout();
             CommandPool.CommandBuffer commandBuffer = DeviceManager.getGraphicsQueue().beginCommands();
             image.transitionImageLayout(stack, commandBuffer.getHandle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
-            copyImageToBuffer(stack, commandBuffer.getHandle(), buffer.getId(), image.getId(), mipLevel, width,
-                              height, xOffset, yOffset, bufferOffset, bufferRowLength, bufferImageHeight);
+            copyImageToBufferCmd(stack, commandBuffer.getHandle(), buffer.getId(), image.getId(), mipLevel, width,
+                                 height, xOffset, yOffset, bufferOffset, bufferRowLength, bufferImageHeight);
             image.transitionImageLayout(stack, commandBuffer.getHandle(), prevLayout);
 
             long fence = DeviceManager.getGraphicsQueue().submitCommands(commandBuffer);
@@ -80,10 +79,9 @@ public abstract class ImageUtil {
         }
     }
 
-    public static void copyImageToBuffer(MemoryStack stack, VkCommandBuffer commandBuffer, long buffer, long image,
-                                         int mipLevel, int width, int height, int xOffset, int yOffset,
-                                         long bufferOffset, int bufferRowLength, int bufferImageHeight
-    ) {
+    public static void copyImageToBufferCmd(MemoryStack stack, VkCommandBuffer commandBuffer, long buffer, long image,
+                                            int mipLevel, int width, int height, int xOffset, int yOffset, int bufferOffset,
+                                            int bufferRowLength, int bufferImageHeight) {
         VkBufferImageCopy.Buffer region = VkBufferImageCopy.calloc(1, stack);
         region.bufferOffset(bufferOffset);
         region.bufferRowLength(bufferRowLength);
@@ -98,82 +96,41 @@ public abstract class ImageUtil {
         vkCmdCopyImageToBuffer(commandBuffer, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, region);
     }
 
-    public static void blitFramebuffer(VulkanImage srcImage, VulkanImage dstImage) {
-        blitFramebuffer(srcImage, dstImage, VK_FILTER_NEAREST);
-    }
-
-    public static void blitFramebuffer(VulkanImage srcImage, VulkanImage dstImage, int filtering) {
+    public static void blitFramebuffer(VulkanImage dstImage, int srcX0, int srcY0, int srcX1, int srcY1, int dstX0, int dstY0, int dstX1, int dstY1) {
         try (MemoryStack stack = stackPush()) {
+
             VkCommandBuffer commandBuffer = Renderer.getCommandBuffer();
 
             Renderer.getInstance().endRenderPass(commandBuffer);
 
             dstImage.transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+
+            // TODO: hardcoded srcImage
+            VulkanImage srcImage = Renderer.getInstance().getSwapChain().getColorAttachment();
+
             srcImage.transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
             VkImageBlit.Buffer blit = VkImageBlit.calloc(1, stack);
             blit.srcOffsets(0, VkOffset3D.calloc(stack).set(0, 0, 0));
             blit.srcOffsets(1, VkOffset3D.calloc(stack).set(srcImage.width, srcImage.height, 1));
             blit.srcSubresource()
-                .aspectMask(srcImage.aspect)
+                .aspectMask(VK_IMAGE_ASPECT_COLOR_BIT)
                 .mipLevel(0)
                 .baseArrayLayer(0)
                 .layerCount(1);
 
             blit.dstOffsets(0, VkOffset3D.calloc(stack).set(0, 0, 0));
             blit.dstOffsets(1, VkOffset3D.calloc(stack).set(dstImage.width, dstImage.height, 1));
-            blit.dstSubresource()
-                .aspectMask(dstImage.aspect)
-                .mipLevel(0)
-                .baseArrayLayer(0)
+            blit.dstSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).mipLevel(0).baseArrayLayer(0)
                 .layerCount(1);
 
             vkCmdBlitImage(commandBuffer, srcImage.getId(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                           dstImage.getId(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, blit, filtering);
+                           dstImage.getId(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, blit, VK_FILTER_LINEAR);
 
             dstImage.transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        }
-    }
 
-    public static void blitFramebuffer(VulkanImage dstImage, int srcX0, int srcY0, int srcX1, int srcY1, int dstX0, int dstY0, int dstX1, int dstY1) {
-        // TODO: implement blit
-//        blitFramebuffer(Renderer.getInstance().getSwapChain().getColorAttachment(), dstImage);
-    }
+            Renderer.getInstance().getMainPass().rebindMainTarget();
 
-    public static void blitFramebuffer(VulkanImage srcImage, VulkanImage dstImage,
-                                       int srcX0, int srcY0, int srcX1, int srcY1,
-                                       int dstX0, int dstY0, int dstX1, int dstY1,
-                                       int filtering
-    ) {
-        try (MemoryStack stack = stackPush()) {
-            VkCommandBuffer commandBuffer = Renderer.getCommandBuffer();
-
-            Renderer.getInstance().endRenderPass(commandBuffer);
-
-            dstImage.transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-            srcImage.transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-
-            VkImageBlit.Buffer blit = VkImageBlit.calloc(1, stack);
-            blit.srcOffsets(0, VkOffset3D.calloc(stack).set(srcX0, srcY0, 0));
-            blit.srcOffsets(1, VkOffset3D.calloc(stack).set(srcX1, srcY1, 1));
-            blit.srcSubresource()
-                .aspectMask(srcImage.aspect)
-                .mipLevel(0)
-                .baseArrayLayer(0)
-                .layerCount(1);
-
-            blit.dstOffsets(0, VkOffset3D.calloc(stack).set(dstX0, dstY0, 0));
-            blit.dstOffsets(1, VkOffset3D.calloc(stack).set(dstX1, dstY1, 1));
-            blit.dstSubresource()
-                .aspectMask(dstImage.aspect)
-                .mipLevel(0)
-                .baseArrayLayer(0)
-                .layerCount(1);
-
-            vkCmdBlitImage(commandBuffer, srcImage.getId(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                           dstImage.getId(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, blit, filtering);
-
-            dstImage.transitionImageLayout(stack, commandBuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         }
     }
 
@@ -271,32 +228,5 @@ public abstract class ImageUtil {
 
             vkWaitForFences(DeviceManager.vkDevice, fence, true, VUtil.UINT64_MAX);
         }
-    }
-
-    public static void imageTransferMemoryBarrier(MemoryStack stack, VkCommandBuffer commandBuffer, VulkanImage image, int baseLevel) {
-        VkImageMemoryBarrier.Buffer barrier = VkImageMemoryBarrier.calloc(1, stack);
-        barrier.sType(VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER);
-        barrier.oldLayout(image.getCurrentLayout());
-        barrier.newLayout(image.getCurrentLayout());
-        barrier.srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED);
-        barrier.dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED);
-        barrier.image(image.getId());
-
-        barrier.subresourceRange().baseMipLevel(baseLevel);
-        barrier.subresourceRange().levelCount(1);
-        barrier.subresourceRange().baseArrayLayer(0);
-        barrier.subresourceRange().layerCount(VK_REMAINING_ARRAY_LAYERS);
-
-        barrier.subresourceRange().aspectMask(image.aspect);
-
-        barrier.srcAccessMask(VK_ACCESS_MEMORY_WRITE_BIT);
-        barrier.dstAccessMask(VK_ACCESS_MEMORY_WRITE_BIT);
-
-        vkCmdPipelineBarrier(commandBuffer,
-                             VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             0,
-                             null,
-                             null,
-                             barrier);
     }
 }

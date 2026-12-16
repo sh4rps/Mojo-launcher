@@ -7,12 +7,12 @@ import org.joml.Vector3f;
 
 public enum QuadFacing {
     X_POS,
-    Y_POS,
-    Z_POS,
     X_NEG,
+    Y_POS,
+    Y_NEG,
+    Z_POS,
     Z_NEG,
-    UNDEFINED,
-    Y_NEG;
+    UNDEFINED;
 
     public static final QuadFacing[] VALUES = QuadFacing.values();
     public static final int COUNT = VALUES.length;

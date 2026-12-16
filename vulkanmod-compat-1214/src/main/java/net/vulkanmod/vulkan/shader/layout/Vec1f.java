@@ -15,8 +15,7 @@ public class Vec1f extends Uniform {
     protected void setupSupplier() {
         if (this.info.floatSupplier != null) {
             this.floatSupplier = this.info.floatSupplier;
-        }
-        else if (this.info.bufferSupplier != null) {
+        } else {
             this.setSupplier(this.info.bufferSupplier);
         }
     }
@@ -27,10 +26,6 @@ public class Vec1f extends Uniform {
     }
 
     void update(long ptr) {
-        if (this.floatSupplier == null) {
-            return;
-        }
-
         float f = this.floatSupplier.get();
         MemoryUtil.memPutFloat(ptr + this.offset, f);
     }

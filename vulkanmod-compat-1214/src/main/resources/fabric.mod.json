@@ -3,8 +3,8 @@
   "id": "vulkanmod",
   "version": "${version}",
 
-  "name": "VulkanMod (Phone Compat)",
-  "description": "VulkanMod 0.6.8 with a compatibility patch: runs on Vulkan 1.0/1.1/1.2 drivers, uses classic render passes when VK_KHR_dynamic_rendering is missing.",
+  "name": "VulkanMod",
+  "description": "Bring Vulkan to Minecraft!",
   "authors": [
     "Collateral"
   ],

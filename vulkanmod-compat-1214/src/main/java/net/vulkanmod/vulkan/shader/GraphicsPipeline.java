@@ -8,7 +8,6 @@ import net.vulkanmod.interfaces.VertexFormatMixed;
 import net.vulkanmod.vulkan.Renderer;
 import net.vulkanmod.vulkan.Vulkan;
 import net.vulkanmod.vulkan.device.DeviceManager;
-import net.vulkanmod.vulkan.framebuffer.Framebuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.*;
@@ -31,8 +30,9 @@ public class GraphicsPipeline extends Pipeline {
     private long fragShaderModule = 0;
 
     GraphicsPipeline(Builder builder) {
-        super(builder.name);
+        super(builder.shaderPath);
         this.buffers = builder.UBOs;
+        this.manualUBO = builder.manualUBO;
         this.imageDescriptors = builder.imageDescriptors;
         this.pushConstants = builder.pushConstants;
         this.vertexFormat = builder.vertexFormat;
@@ -41,8 +41,7 @@ public class GraphicsPipeline extends Pipeline {
 
         createDescriptorSetLayout();
         createPipelineLayout();
-
-        createShaderModules(builder);
+        createShaderModules(builder.vertShaderSPIRV, builder.fragShaderSPIRV);
 
         if (builder.renderPass != null)
             graphicsPipelines.computeIfAbsent(PipelineState.DEFAULT,
@@ -198,16 +197,8 @@ public class GraphicsPipeline extends Pipeline {
                 //dyn-rendering
                 VkPipelineRenderingCreateInfoKHR renderingInfo = VkPipelineRenderingCreateInfoKHR.calloc(stack);
                 renderingInfo.sType(KHRDynamicRendering.VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR);
-
-                Framebuffer framebuffer;
-                if (state.renderPass != null) {
-                    framebuffer = state.renderPass.getFramebuffer();
-                } else {
-                    framebuffer = Renderer.getInstance().getMainPass().getMainFramebuffer();
-                }
-
-                renderingInfo.pColorAttachmentFormats(stack.ints(framebuffer.getFormat()));
-                renderingInfo.depthAttachmentFormat(framebuffer.getDepthFormat());
+                renderingInfo.pColorAttachmentFormats(stack.ints(state.renderPass.getFramebuffer().getFormat()));
+                renderingInfo.depthAttachmentFormat(state.renderPass.getFramebuffer().getDepthFormat());
                 pipelineInfo.pNext(renderingInfo);
             }
 
@@ -220,30 +211,9 @@ public class GraphicsPipeline extends Pipeline {
         }
     }
 
-    private void createShaderModules(Builder builder) {
-        ByteBuffer vsSpirv;
-        if (builder.shadersSpirv.containsKey(SpirvCompiler.ShaderKind.VERTEX_SHADER)) {
-            vsSpirv = builder.shadersSpirv.get(SpirvCompiler.ShaderKind.VERTEX_SHADER);
-        }
-        else {
-            String vsh = builder.shadersSrc.get(SpirvCompiler.ShaderKind.VERTEX_SHADER);
-            SpirvCompiler.SPIRV vertShaderSPIRV = SpirvCompiler.compileShader(String.format("%s.vsh", name), vsh, SpirvCompiler.ShaderKind.VERTEX_SHADER);
-            vsSpirv = vertShaderSPIRV.bytecode();
-        }
-
-        ByteBuffer fsSpirv;
-        if (builder.shadersSpirv.containsKey(SpirvCompiler.ShaderKind.FRAGMENT_SHADER)) {
-            fsSpirv = builder.shadersSpirv.get(SpirvCompiler.ShaderKind.FRAGMENT_SHADER);
-        }
-        else  {
-            String fsh = builder.shadersSrc.get(SpirvCompiler.ShaderKind.FRAGMENT_SHADER);
-            SpirvCompiler.SPIRV fragShaderSPIRV = SpirvCompiler.compileShader(String.format("%s.fsh", name), fsh, SpirvCompiler.ShaderKind.FRAGMENT_SHADER);
-            fsSpirv = fragShaderSPIRV.bytecode();
-        }
-
-
-        this.vertShaderModule = createShaderModule(vsSpirv);
-        this.fragShaderModule = createShaderModule(fsSpirv);
+    private void createShaderModules(SPIRVUtils.SPIRV vertSpirv, SPIRVUtils.SPIRV fragSpirv) {
+        this.vertShaderModule = createShaderModule(vertSpirv.bytecode());
+        this.fragShaderModule = createShaderModule(fragSpirv.bytecode());
     }
 
     public void cleanUp() {
@@ -401,14 +371,8 @@ public class GraphicsPipeline extends Pipeline {
 
                         offset += 4;
                     }
-                    else if (type == VertexFormatElement.Type.FLOAT && elementCount == 1) {
-                        posDescription.format(VK_FORMAT_R32_SFLOAT);
-                        posDescription.offset(offset);
-
-                        offset += 4;
-                    }
                     else {
-                        throw new RuntimeException(String.format("Unknown type: %s", type));
+                        throw new RuntimeException(String.format("Unknown format: %s", usage));
                     }
                 }
 

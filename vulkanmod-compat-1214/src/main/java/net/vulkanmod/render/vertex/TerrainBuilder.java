@@ -17,6 +17,7 @@ public class TerrainBuilder {
     protected long indexBufferPtr;
 
     private int indexBufferCapacity;
+    protected long bufferPtr;
 
     private final VertexFormat format;
 
@@ -31,13 +32,14 @@ public class TerrainBuilder {
 
     private final TerrainBufferBuilder[] bufferBuilders;
 
-    public TerrainBuilder(int size, VertexBuilder vertexBuilder) {
-        // FIXME: same size is used for both index and vertex buffers
+    public TerrainBuilder(int size) {
+        // TODO index buffer
+        this.indexBufferPtr = ALLOCATOR.malloc(size);
         this.indexBufferCapacity = size;
-        this.indexBufferPtr = ALLOCATOR.malloc(this.indexBufferCapacity);
 
         this.format = PipelineManager.terrainVertexFormat;
-        this.vertexBuilder = vertexBuilder;
+        this.vertexBuilder = PipelineManager.terrainVertexFormat == CustomVertexFormat.COMPRESSED_TERRAIN
+                ? new VertexBuilder.CompressedVertexBuilder() : new VertexBuilder.DefaultVertexBuilder();
 
         var bufferBuilders = new TerrainBufferBuilder[QuadFacing.COUNT];
         for (int i = 0; i < QuadFacing.COUNT; i++) {
@@ -60,9 +62,9 @@ public class TerrainBuilder {
     }
 
     private void resizeIndexBuffer(int i) {
-        this.indexBufferPtr = ALLOCATOR.realloc(this.indexBufferPtr, i);
+        this.bufferPtr = ALLOCATOR.realloc(this.bufferPtr, i);
         LOGGER.debug("Needed to grow index buffer: Old size {} bytes, new size {} bytes.", this.indexBufferCapacity, i);
-        if (this.indexBufferPtr == 0L) {
+        if (this.bufferPtr == 0L) {
             throw new OutOfMemoryError("Failed to resize buffer from " + this.indexBufferCapacity + " bytes to " + i + " bytes");
         } else {
             this.indexBufferCapacity = i;
@@ -156,14 +158,6 @@ public class TerrainBuilder {
 
         for (TerrainBufferBuilder bufferBuilder : this.bufferBuilders) {
             bufferBuilder.clear();
-        }
-    }
-
-    public void free() {
-        ALLOCATOR.free(this.indexBufferPtr);
-
-        for (TerrainBufferBuilder bufferBuilder : this.bufferBuilders) {
-            bufferBuilder.free();
         }
     }
 

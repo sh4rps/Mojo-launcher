@@ -25,20 +25,15 @@ public abstract class SpriteUpdateUtil {
     }
 
     public static void transitionLayouts() {
-        if (transitionedLayouts.isEmpty()) {
+        if (!doUpload || transitionedLayouts.isEmpty()) {
             return;
         }
 
         VkCommandBuffer commandBuffer = ImageUploadHelper.INSTANCE.getOrStartCommandBuffer().handle;
 
-        transitionedLayouts.forEach(
-                image ->
-                {
-                    try (MemoryStack stack = MemoryStack.stackPush()) {
-                        image.readOnlyLayout(stack, commandBuffer);
-                    }
-
-                });
-        transitionedLayouts.clear();
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            transitionedLayouts.forEach(image -> image.readOnlyLayout(stack, commandBuffer));
+            transitionedLayouts.clear();
+        }
     }
 }

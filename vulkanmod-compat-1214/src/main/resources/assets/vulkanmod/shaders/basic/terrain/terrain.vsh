@@ -52,12 +52,7 @@ void main() {
 
     vertexDistance = fog_distance(pos.xyz, 0);
     const vec4 Color = unpackUnorm4x8(PackedColor);
-
     vertexColor = Color * sample_lightmap2(Sampler2, Position.a);
-//    vertexColor = Color * sample_lightmap(Sampler2, UV2);
-
-    fadeFactor = SectionFadeFactors[gl_InstanceIndex >> 2][gl_InstanceIndex & 3];
 
     texCoord0 = UV0 * UV_INV;
-//    texCoord0 = UV0;
 }

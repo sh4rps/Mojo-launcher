@@ -39,8 +39,6 @@ public class SwapChain extends Framebuffer {
     private VkExtent2D extent2D;
     public boolean isBGRAformat;
     private boolean vsync = false;
-    private boolean hasImages = false;
-    private boolean acquired = false;
 
     public SwapChain() {
         this.attachmentCount = 2;
@@ -50,26 +48,6 @@ public class SwapChain extends Framebuffer {
         this.hasDepthAttachment = true;
 
         recreate();
-    }
-
-    /** compat: destroy swapchain objects and go to the "no images" state (used when the surface is lost). */
-    public void releaseSwapChain() {
-        VkDevice device = Vulkan.getVkDevice();
-        if (this.depthAttachment != null) {
-            this.depthAttachment.free();
-            this.depthAttachment = null;
-        }
-        if (!DYNAMIC_RENDERING) {
-            this.FBO_map.forEach((pass, framebuffers) -> Arrays.stream(framebuffers).forEach(id -> vkDestroyFramebuffer(getVkDevice(), id, null)));
-            this.FBO_map.clear();
-        }
-        if (this.swapChainId != VK_NULL_HANDLE) {
-            this.swapChainImages.forEach(image -> vkDestroyImageView(device, image.getImageView(), null));
-            vkDestroySwapchainKHR(device, this.swapChainId, null);
-            this.swapChainId = VK_NULL_HANDLE;
-        }
-        this.hasImages = false;
-        this.acquired = false;
     }
 
     public void recreate() {
@@ -104,8 +82,6 @@ public class SwapChain extends Framebuffer {
 
                 this.width = 0;
                 this.height = 0;
-                this.hasImages = false;
-                this.acquired = false;
                 return;
             }
 
@@ -153,13 +129,6 @@ public class SwapChain extends Framebuffer {
             int result = vkCreateSwapchainKHR(device, createInfo, null, pSwapChain);
             Vulkan.checkResult(result, "Failed to create swap chain");
 
-            if (DeviceManager.fullScreenExclusiveControl) {
-                VkSurfaceFullScreenExclusiveInfoEXT fullScreenExclusiveInfo = VkSurfaceFullScreenExclusiveInfoEXT.calloc(stack);
-                fullScreenExclusiveInfo.sType(EXTFullScreenExclusive.VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT);
-                fullScreenExclusiveInfo.fullScreenExclusive(EXTFullScreenExclusive.VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT);
-                createInfo.pNext(fullScreenExclusiveInfo.address());
-            }
-
             if (this.swapChainId != VK_NULL_HANDLE) {
                 this.swapChainImages.forEach(image -> vkDestroyImageView(device, image.getImageView(), null));
                 vkDestroySwapchainKHR(device, this.swapChainId, null);
@@ -174,7 +143,6 @@ public class SwapChain extends Framebuffer {
             vkGetSwapchainImagesKHR(device, this.swapChainId, imageCount, pSwapchainImages);
 
             this.swapChainImages = new ArrayList<>(imageCount.get(0));
-            this.hasImages = true;
 
             this.width = extent2D.width();
             this.height = extent2D.height();
@@ -224,8 +192,8 @@ public class SwapChain extends Framebuffer {
 
     private void createDepthResources() {
         this.depthAttachment = VulkanImage.createDepthImage(depthFormat, this.width, this.height,
-                                                            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                                                            false, false);
+                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                false, false);
     }
 
     @Override
@@ -246,6 +214,30 @@ public class SwapChain extends Framebuffer {
         this.swapChainImages.forEach(image -> vkDestroyImageView(device, image.getImageView(), null));
 
         this.depthAttachment.free();
+    }
+
+    public long getId() {
+        return this.swapChainId;
+    }
+
+    public List<VulkanImage> getImages() {
+        return this.swapChainImages;
+    }
+
+    public long getImageId(int i) {
+        return this.swapChainImages.get(i).getId();
+    }
+
+    public VkExtent2D getExtent() {
+        return this.extent2D;
+    }
+
+    public VulkanImage getColorAttachment() {
+        return this.swapChainImages.get(Renderer.getCurrentImage());
+    }
+
+    public long getImageView(int i) {
+        return this.swapChainImages.get(i).getImageView();
     }
 
     private VkSurfaceFormatKHR getFormat(VkSurfaceFormatKHR.Buffer availableFormats) {
@@ -305,7 +297,7 @@ public class SwapChain extends Framebuffer {
 
         glfwGetFramebufferSize(window, width, height);
 
-        VkExtent2D actualExtent = VkExtent2D.malloc(MemoryStack.stackPush()).set(width.get(0), height.get(0));
+        VkExtent2D actualExtent = VkExtent2D.mallocStack().set(width.get(0), height.get(0));
 
         VkExtent2D minExtent = capabilities.minImageExtent();
         VkExtent2D maxExtent = capabilities.maxImageExtent();
@@ -328,42 +320,6 @@ public class SwapChain extends Framebuffer {
             }
             return VK_PRESENT_MODE_FIFO_KHR; // If None of the request modes exist/are supported by Driver
         }
-    }
-
-    public long getId() {
-        return this.swapChainId;
-    }
-
-    public List<VulkanImage> getImages() {
-        return this.swapChainImages;
-    }
-
-    public long getImageId(int i) {
-        return this.swapChainImages.get(i).getId();
-    }
-
-    public VkExtent2D getExtent() {
-        return this.extent2D;
-    }
-
-    public VulkanImage getColorAttachment() {
-        return this.swapChainImages.get(Renderer.getCurrentImage());
-    }
-
-    public long getColorAttachmentView() {
-        return this.getColorAttachment().getImageView();
-    }
-
-    public boolean hasImages() {
-        return this.hasImages;
-    }
-
-    public boolean isAcquired() {
-        return this.acquired;
-    }
-
-    public void setAcquired(boolean acquired) {
-        this.acquired = acquired;
     }
 
     public boolean isVsync() {

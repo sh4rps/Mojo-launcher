@@ -34,10 +34,6 @@ public class Uniform {
     }
 
     void update(long ptr) {
-        if (this.values == null) {
-            return;
-        }
-
         MappedBuffer src = values.get();
 
         MemoryUtil.memCopy(src.ptr, ptr + this.offset, this.size);
@@ -88,9 +84,8 @@ public class Uniform {
         return switch (type) {
             case "mat4" -> new Info(type, name, 4, 16);
             case "mat3" -> new Info(type, name, 4, 9);
-            case "mat2" -> new Info(type, name, 4, 4);
 
-            case "vec4", "ivec4" -> new Info(type, name, 4, 4);
+            case "vec4" -> new Info(type, name, 4, 4);
             case "vec3" -> new Info(type, name, 4, 3);
             case "vec2" -> new Info(type, name, 2, 2);
 

@@ -100,11 +100,6 @@ public class GL11M {
         VRenderSystem.setClearColor(red, green, blue, alpha);
     }
 
-    @Overwrite(remap = false)
-    public static void glDepthFunc(@NativeType("GLenum") int func) {
-        VRenderSystem.glDepthFun(func);
-    }
-
     /**
      * @author
      * @reason

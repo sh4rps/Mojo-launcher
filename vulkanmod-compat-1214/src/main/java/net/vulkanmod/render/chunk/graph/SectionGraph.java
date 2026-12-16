@@ -58,7 +58,7 @@ public class SectionGraph {
         Profiler profiler = Profiler.getMainProfiler();
         ProfilerFiller mcProfiler = net.minecraft.util.profiling.Profiler.get();
 
-        BlockPos blockpos = camera.blockPosition();
+        BlockPos blockpos = camera.getBlockPosition();
 
         mcProfiler.popPush("update");
 
@@ -88,8 +88,8 @@ public class SectionGraph {
     }
 
     private void initializeQueueForFullUpdate(Camera camera) {
-        Vec3 vec3 = camera.position();
-        BlockPos blockpos = camera.blockPosition();
+        Vec3 vec3 = camera.getPosition();
+        BlockPos blockpos = camera.getBlockPosition();
         RenderSection renderSection = this.sectionGrid.getSectionAtBlockPos(blockpos);
 
         if (renderSection == null) {
@@ -175,10 +175,9 @@ public class SectionGraph {
 
             if (!renderSection.isCompletelyEmpty()) {
                 renderSection.getChunkArea().sectionQueue.add(renderSection);
+                this.chunkAreaQueue.add(renderSection.getChunkArea());
                 this.nonEmptyChunks++;
             }
-
-            this.chunkAreaQueue.add(renderSection.getChunkArea());
 
             if (renderSection.containsBlockEntities()) {
                 this.blockEntitiesSections.ensureCapacity(1);
@@ -200,8 +199,7 @@ public class SectionGraph {
         for (int i = 0; i < this.rebuildQueue.size(); i++) {
             RenderSection section = this.rebuildQueue.get(i);
 
-            var cameraPos = WorldRenderer.getCameraPos();
-            section.rebuildChunkAsync(this.taskDispatcher, this.renderRegionCache, cameraPos);
+            section.rebuildChunkAsync(this.taskDispatcher, this.renderRegionCache);
             section.setNotDirty();
         }
         this.rebuildQueue.clear();
@@ -259,10 +257,9 @@ public class SectionGraph {
 
             if (!renderSection.isCompletelyEmpty()) {
                 renderSection.getChunkArea().sectionQueue.add(renderSection);
+                this.chunkAreaQueue.add(renderSection.getChunkArea());
                 this.nonEmptyChunks++;
             }
-
-            this.chunkAreaQueue.add(renderSection.getChunkArea());
 
             if (renderSection.isDirty()) {
                 this.rebuildQueue.ensureCapacity(1);
