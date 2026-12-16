@@ -144,14 +144,13 @@ public class VkGlFramebuffer {
 
     VulkanImage colorAttachment;
     VulkanImage depthAttachment;
-    int level = 0;
 
     VkGlFramebuffer(int i) {
         this.id = i;
     }
 
     boolean beginRendering() {
-        return Renderer.getInstance().beginRenderPass(this.renderPass, this.framebuffer);
+        return Renderer.getInstance().beginRendering(this.renderPass, this.framebuffer);
     }
 
     void setAttachmentTexture(int attachment, int texture) {
@@ -188,14 +187,6 @@ public class VkGlFramebuffer {
         }
     }
 
-    public void setLevel(int level) {
-        this.level = level;
-
-        if (this.framebuffer != null) {
-            this.framebuffer.setLevel(level);
-        }
-    }
-
     void setColorAttachment(VulkanImage image) {
         this.colorAttachment = image;
         createAndBind();
@@ -221,9 +212,6 @@ public class VkGlFramebuffer {
 
         this.framebuffer = Framebuffer.builder(this.colorAttachment, depthImage)
                                       .build();
-
-        this.framebuffer.setLevel(this.level);
-
         RenderPass.Builder builder = RenderPass.builder(this.framebuffer);
 
         builder.getColorAttachmentInfo()

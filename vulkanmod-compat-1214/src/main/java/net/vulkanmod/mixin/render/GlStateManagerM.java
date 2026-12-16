@@ -295,7 +295,7 @@ public class GlStateManagerM {
     @Overwrite(remap = false)
     public static int glGenRenderbuffers() {
         RenderSystem.assertOnRenderThreadOrInit();
-        return GlRenderbuffer.genId();
+        return VkGlRenderbuffer.genId();
     }
 
     /**
@@ -322,7 +322,7 @@ public class GlStateManagerM {
     @Overwrite(remap = false)
     public static void _glBindRenderbuffer(int i, int j) {
         RenderSystem.assertOnRenderThreadOrInit();
-        GlRenderbuffer.bindRenderbuffer(i, j);
+        VkGlRenderbuffer.bindRenderbuffer(i, j);
     }
 
     /**
@@ -340,7 +340,7 @@ public class GlStateManagerM {
     @Overwrite(remap = false)
     public static void _glRenderbufferStorage(int i, int j, int k, int l) {
         RenderSystem.assertOnRenderThreadOrInit();
-        GlRenderbuffer.renderbufferStorage(i, j, k, l);
+        VkGlRenderbuffer.renderbufferStorage(i, j, k, l);
     }
 
     /**
@@ -362,7 +362,7 @@ public class GlStateManagerM {
         numBuffers++;
         PLOT_BUFFERS.setValue(numBuffers);
 
-        return GlBuffer.glGenBuffers();
+        return VkGlBuffer.glGenBuffers();
     }
 
     /**
@@ -371,7 +371,7 @@ public class GlStateManagerM {
     @Overwrite(remap = false)
     public static void _glBindBuffer(int i, int j) {
         RenderSystem.assertOnRenderThreadOrInit();
-        GlBuffer.glBindBuffer(i, j);
+        VkGlBuffer.glBindBuffer(i, j);
     }
 
     /**
@@ -380,7 +380,7 @@ public class GlStateManagerM {
     @Overwrite(remap = false)
     public static void _glBufferData(int i, ByteBuffer byteBuffer, int j) {
         RenderSystem.assertOnRenderThreadOrInit();
-        GlBuffer.glBufferData(i, byteBuffer, j);
+        VkGlBuffer.glBufferData(i, byteBuffer, j);
     }
 
     /**
@@ -389,7 +389,7 @@ public class GlStateManagerM {
     @Overwrite(remap = false)
     public static void _glBufferData(int i, long l, int j) {
         RenderSystem.assertOnRenderThreadOrInit();
-        GlBuffer.glBufferData(i, l, j);
+        VkGlBuffer.glBufferData(i, l, j);
     }
 
     /**
@@ -399,7 +399,7 @@ public class GlStateManagerM {
     @Nullable
     public static ByteBuffer _glMapBuffer(int i, int j) {
         RenderSystem.assertOnRenderThreadOrInit();
-        return GlBuffer.glMapBuffer(i, j);
+        return VkGlBuffer.glMapBuffer(i, j);
     }
 
     /**
@@ -408,7 +408,7 @@ public class GlStateManagerM {
     @Overwrite(remap = false)
     public static void _glUnmapBuffer(int i) {
         RenderSystem.assertOnRenderThreadOrInit();
-        GlBuffer.glUnmapBuffer(i);
+        VkGlBuffer.glUnmapBuffer(i);
     }
 
     /**
@@ -417,7 +417,7 @@ public class GlStateManagerM {
     @Overwrite(remap = false)
     public static void _glDeleteBuffers(int i) {
         RenderSystem.assertOnRenderThread();
-        GlBuffer.glDeleteBuffers(i);
+        VkGlBuffer.glDeleteBuffers(i);
     }
 
     /**

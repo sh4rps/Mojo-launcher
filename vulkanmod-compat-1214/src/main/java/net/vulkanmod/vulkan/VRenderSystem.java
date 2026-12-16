@@ -234,7 +234,16 @@ public abstract class VRenderSystem {
         PipelineState.blendInfo.setBlendFunction(srcFactor, dstFactor);
     }
 
+    public static void blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor sourceFactor, com.mojang.blaze3d.platform.GlStateManager.DestFactor destFactor) {
+        PipelineState.blendInfo.setBlendFunction(sourceFactor, destFactor);
+    }
+
     public static void blendFuncSeparate(int srcFactorRGB, int dstFactorRGB, int srcFactorAlpha, int dstFactorAlpha) {
+        PipelineState.blendInfo.setBlendFuncSeparate(srcFactorRGB, dstFactorRGB, srcFactorAlpha, dstFactorAlpha);
+    }
+
+    public static void blendFuncSeparate(com.mojang.blaze3d.platform.GlStateManager.SourceFactor srcFactorRGB, com.mojang.blaze3d.platform.GlStateManager.DestFactor dstFactorRGB,
+                                          com.mojang.blaze3d.platform.GlStateManager.SourceFactor srcFactorAlpha, com.mojang.blaze3d.platform.GlStateManager.DestFactor dstFactorAlpha) {
         PipelineState.blendInfo.setBlendFuncSeparate(srcFactorRGB, dstFactorRGB, srcFactorAlpha, dstFactorAlpha);
     }
 
@@ -252,6 +261,10 @@ public abstract class VRenderSystem {
 
     public static void logicOp(int glLogicOp) {
         logicOpFun = glLogicOp;
+    }
+
+    public static void logicOp(com.mojang.blaze3d.platform.GlStateManager.LogicOp op) {
+        logicOp(op.value);
     }
 
     public static void polygonOffset(float slope, float biasConstant) {
