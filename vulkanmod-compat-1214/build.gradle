@@ -47,6 +47,7 @@ project.ext.macosArmNatives = "natives-macos-arm64"
 project.ext.linuxArmNatives = "natives-linux-arm64"
 
 dependencies {
+	include(implementation("org.jspecify:jspecify:1.0.0"))
 	include(implementation("org.lwjgl:lwjgl-vulkan:$lwjglVersion"))
 
 	ext.includeNatives = { name ->
