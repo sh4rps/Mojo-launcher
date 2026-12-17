@@ -20,8 +20,6 @@
     "chunk.ViewAreaM",
     "chunk.VisibilitySetMixin",
 
-    "compatibility.EffectInstanceM",
-    "compatibility.ProgramM",
     "compatibility.gl.GL11M",
     "compatibility.gl.GL15M",
     "compatibility.gl.GL30M",
