@@ -41,8 +41,10 @@ public class Vulkan {
     public static final boolean ENABLE_VALIDATION_LAYERS = false;
 //    public static final boolean ENABLE_VALIDATION_LAYERS = true;
 
-    //    public static final boolean DYNAMIC_RENDERING = true;
-    public static final boolean DYNAMIC_RENDERING = false;
+    // compat: no longer a compile-time constant — set at runtime in DeviceManager.pickPhysicalDevice()
+    // once the actual GPU/driver's extension support is known. Defaults to false (classic render passes)
+    // until a device has been picked, so it is always safe.
+    public static boolean DYNAMIC_RENDERING = false;
 
     public static final Set<String> VALIDATION_LAYERS;
 
@@ -58,15 +60,16 @@ public class Vulkan {
         }
     }
 
+    // compat: VK_KHR_dynamic_rendering is intentionally NOT in this required set — it is optional,
+    // detected per-device at runtime (see DeviceManager.pickPhysicalDevice/createLogicalDevice) so that
+    // GPUs/drivers without it (common on mobile) still pass device selection and fall back to classic render passes.
     public static final Set<String> REQUIRED_EXTENSION = getRequiredExtensionSet();
+
+    // compat: name of the optional extension, enabled on the logical device only when the picked GPU supports it
+    public static final String DYNAMIC_RENDERING_EXTENSION_NAME = VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME;
 
     private static Set<String> getRequiredExtensionSet() {
         ArrayList<String> extensions = new ArrayList<>(List.of(VK_KHR_SWAPCHAIN_EXTENSION_NAME));
-
-        if (DYNAMIC_RENDERING) {
-            extensions.add(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
-        }
-
         return new HashSet<>(extensions);
     }
 

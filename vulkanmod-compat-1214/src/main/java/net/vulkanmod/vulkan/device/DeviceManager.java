@@ -108,6 +108,11 @@ public abstract class DeviceManager {
 
             physicalDevice = DeviceManager.device.physicalDevice;
 
+            // compat: dynamic rendering is only usable if the picked GPU/driver actually advertises the extension
+            // (many mobile/older Vulkan drivers don't) - fall back to classic render passes otherwise.
+            Vulkan.DYNAMIC_RENDERING = DeviceManager.device.hasExtension("VK_KHR_dynamic_rendering");
+            Initializer.LOGGER.info("[compat] GPU: {}, VK_KHR_dynamic_rendering supported: {}", DeviceManager.device.deviceName, Vulkan.DYNAMIC_RENDERING);
+
             // Get device properties
             deviceProperties = device.properties;
 
@@ -209,7 +214,12 @@ public abstract class DeviceManager {
 //                deviceVulkan13Features.pNext(deviceVulkan11Features.address());
             }
 
-            createInfo.ppEnabledExtensionNames(asPointerBuffer(Vulkan.REQUIRED_EXTENSION));
+            // compat: only enable VK_KHR_dynamic_rendering on the logical device when the GPU actually supports it
+            java.util.HashSet<String> enabledExtensions = new java.util.HashSet<>(Vulkan.REQUIRED_EXTENSION);
+            if (Vulkan.DYNAMIC_RENDERING) {
+                enabledExtensions.add(Vulkan.DYNAMIC_RENDERING_EXTENSION_NAME);
+            }
+            createInfo.ppEnabledExtensionNames(asPointerBuffer(enabledExtensions));
 
 //            Configuration.DEBUG_FUNCTIONS.set(true);
 

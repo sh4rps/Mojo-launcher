@@ -21,6 +21,9 @@ import static org.lwjgl.vulkan.VK11.vkGetPhysicalDeviceFeatures2;
 public class Device {
     final VkPhysicalDevice physicalDevice;
     final VkPhysicalDeviceProperties properties;
+    // compat: cached set of extensions this physical device actually supports,
+    // used to detect VK_KHR_dynamic_rendering availability on mobile/older drivers.
+    private final Set<String> supportedExtensionNames;
 
     private final int vendorId;
     public final String vendorIdString;
@@ -41,6 +44,8 @@ public class Device {
 
         properties = VkPhysicalDeviceProperties.malloc();
         vkGetPhysicalDeviceProperties(physicalDevice, properties);
+
+        this.supportedExtensionNames = queryAvailableExtensionNames(physicalDevice);
 
         this.vendorId = properties.vendorID();
         this.vendorIdString = decodeVendor(properties.vendorID());
@@ -118,6 +123,26 @@ public class Device {
             }
             return vkVer1;
         }
+    }
+
+    // compat: query a physical device's supported extension names once, up front
+    private static Set<String> queryAvailableExtensionNames(VkPhysicalDevice physicalDevice) {
+        try (MemoryStack stack = stackPush()) {
+            IntBuffer extensionCount = stack.ints(0);
+            vkEnumerateDeviceExtensionProperties(physicalDevice, (String) null, extensionCount, null);
+
+            VkExtensionProperties.Buffer availableExtensions = VkExtensionProperties.malloc(extensionCount.get(0), stack);
+            vkEnumerateDeviceExtensionProperties(physicalDevice, (String) null, extensionCount, availableExtensions);
+
+            return availableExtensions.stream()
+                    .map(VkExtensionProperties::extensionNameString)
+                    .collect(toSet());
+        }
+    }
+
+    // compat: used to detect optional extension support (e.g. VK_KHR_dynamic_rendering) at runtime
+    public boolean hasExtension(String extensionName) {
+        return supportedExtensionNames.contains(extensionName);
     }
 
     public Set<String> getUnsupportedExtensions(Set<String> requiredExtensions) {
