@@ -56,6 +56,11 @@ dependencies {
 		include(runtimeOnly("$name:$lwjglVersion:$linuxNatives"))
 		include(runtimeOnly("$name:$lwjglVersion:$macosNatives"))
 		include(runtimeOnly("$name:$lwjglVersion:$macosArmNatives"))
+		// compat: Android/mobile phones running this launcher are linux-arm64, which the upstream
+		// natives list above never included - without this, LWJGL logs a platform/architecture
+		// mismatch and VMA/shaderc/spvc (used for Vulkan memory allocation and shader compilation)
+		// fail to load their native library on-device.
+		include(runtimeOnly("$name:$lwjglVersion:$linuxArmNatives"))
 	}
 
 	includeNatives("org.lwjgl:lwjgl-vma")
