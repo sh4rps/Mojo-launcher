@@ -55,7 +55,7 @@ public class HackDetectorClient implements ClientModInitializer {
             if (matrices == null || consumers == null) return;
 
             Camera camera = client.gameRenderer.getCamera();
-            Vec3d camPos = camera.getCameraPos();
+            Vec3d camPos = camera.getPos();
             TextRenderer textRenderer = client.textRenderer;
 
             for (PlayerEntity player : client.world.getPlayers()) {
