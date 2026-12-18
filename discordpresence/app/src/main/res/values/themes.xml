@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.DiscordPresence" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#5865F2</item>
+        <item name="colorPrimaryDark">#404EED</item>
+        <item name="colorAccent">#5865F2</item>
+    </style>
+</resources>
