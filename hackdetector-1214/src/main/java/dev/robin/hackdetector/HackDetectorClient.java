@@ -2,7 +2,7 @@ package dev.robin.hackdetector;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.render.Camera;
@@ -55,7 +55,7 @@ public class HackDetectorClient implements ClientModInitializer {
             if (matrices == null || consumers == null) return;
 
             Camera camera = client.gameRenderer.getCamera();
-            Vec3d camPos = camera.getPos();
+            Vec3d camPos = camera.getCameraPos();
             TextRenderer textRenderer = client.textRenderer;
 
             for (PlayerEntity player : client.world.getPlayers()) {

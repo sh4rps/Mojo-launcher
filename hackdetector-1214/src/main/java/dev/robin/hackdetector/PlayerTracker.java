@@ -62,7 +62,7 @@ public final class PlayerTracker {
         double horizontalSpeed = Math.sqrt(dx * dx + dz * dz);
         e.lastPos = pos;
 
-        boolean exemptFromSpeedCheck = player.isFallFlying() // elytra
+        boolean exemptFromSpeedCheck = player.isGliding() // elytra
                 || player.getVehicle() != null               // boats/horses/minecarts etc.
                 || player.isSwimming()
                 || player.isClimbing();
@@ -84,7 +84,7 @@ public final class PlayerTracker {
             e.speedScore = Math.max(0.0F, e.speedScore - 0.5F);
         }
 
-        boolean exemptFromFlightCheck = player.isFallFlying()
+        boolean exemptFromFlightCheck = player.isGliding()
                 || player.isTouchingWater()
                 || player.isClimbing()
                 || player.getVehicle() != null
