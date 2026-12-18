@@ -1,0 +1,33 @@
+name: Build Hack Detector (1.21.4)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Build
+        working-directory: hackdetector-1214
+        run: |
+          chmod +x gradlew
+          ./gradlew build --stacktrace > /tmp/build.log 2>&1 || true
+          echo "---- tail of build log ----"
+          tail -c 60000 /tmp/build.log
+          echo "---- grep errors ----"
+          grep -n "error:\|FAILED\|BUILD FAILED\|Caused by" /tmp/build.log | head -150 || true
+      - name: Release (only if jar exists)
+        if: always()
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          JAR=$(find hackdetector-1214/build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -1)
+          if [ -n "$JAR" ]; then
+            cp "$JAR" HackDetector-1.21.4-fabric.jar
+            gh release delete hackdetector-1214 -y --cleanup-tag || true
+            gh release create hackdetector-1214 HackDetector-1.21.4-fabric.jar --title "Hack Detector (1.21.4 Fabric)" --notes "Untested on a device. Client-side heuristic hacked-client flagging (speed/flight anomaly detection) for Singleplayer and Multiplayer."
+          else
+            echo "No jar built - check build log above."
+          fi

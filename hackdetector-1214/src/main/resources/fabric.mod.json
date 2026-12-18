@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "hackdetector",
+  "version": "${version}",
+  "name": "Hack Detector",
+  "description": "Client-side heuristic hacked-client flagging: shows a yellow HACKER tag above players whose movement/combat looks superhuman. Works in Singleplayer and Multiplayer. Heuristic only - not a guarantee.",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.robin.hackdetector.HackDetectorClient"] },
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.4", "java": ">=21", "fabric-api": "*" }
+}
