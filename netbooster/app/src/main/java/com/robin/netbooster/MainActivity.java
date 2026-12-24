@@ -71,8 +71,11 @@ public class MainActivity extends AppCompatActivity {
         runSpeedTestBtn.setOnClickListener(v -> runSpeedTest());
 
         openDnsSettingsBtn.setOnClickListener(v -> {
+            // There's no public SDK constant for the Private DNS screen specifically, so we use
+            // the documented action-string directly; if that screen doesn't exist on this OEM's
+            // build, fall back to the general network settings screen.
             try {
-                startActivity(new Intent(Settings.ACTION_WIFI_PRIVATE_DNS_SETTINGS));
+                startActivity(new Intent("android.settings.NETWORK_PROVIDER_SETTINGS"));
             } catch (ActivityNotFoundException e) {
                 try {
                     startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
