@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.NetBooster" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#00C853</item>
+        <item name="colorPrimaryDark">#009624</item>
+        <item name="colorAccent">#00C853</item>
+    </style>
+</resources>

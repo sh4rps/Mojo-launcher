@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Net Booster"
+        android:textSize="22sp"
+        android:textStyle="bold"/>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:text="Speed test + network tools (no fake 'magic boost' here - just real info and real fixes)."
+        android:textSize="12sp"
+        android:textStyle="italic"/>
+
+    <!-- Speed test -->
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Speed Test" android:textStyle="bold" android:textSize="16sp" android:layout_marginTop="8dp"/>
+    <TextView android:id="@+id/downloadResult" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Download: -- Mbps" android:textSize="14sp" android:layout_marginTop="4dp"/>
+    <TextView android:id="@+id/pingResult" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Ping: -- ms" android:textSize="14sp"/>
+    <Button android:id="@+id/runSpeedTestBtn" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Run speed test" android:layout_marginTop="4dp"/>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#33000000" android:layout_marginVertical="12dp"/>
+
+    <!-- Network info -->
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Network Info" android:textStyle="bold" android:textSize="16sp"/>
+    <TextView android:id="@+id/networkInfoText" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Loading..." android:textSize="14sp" android:layout_marginTop="4dp"/>
+    <Button android:id="@+id/openDnsSettingsBtn" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Open Private DNS settings" android:layout_marginTop="4dp"/>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#33000000" android:layout_marginVertical="12dp"/>
+
+    <!-- Data usage -->
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Top Data-Using Apps (today)" android:textStyle="bold" android:textSize="16sp"/>
+    <TextView android:id="@+id/dataUsageText" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Needs permission - tap below." android:textSize="14sp" android:layout_marginTop="4dp"/>
+    <Button android:id="@+id/grantUsageAccessBtn" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Grant usage access" android:layout_marginTop="4dp"/>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#33000000" android:layout_marginVertical="12dp"/>
+
+    <!-- Tips -->
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Things that actually help" android:textStyle="bold" android:textSize="16sp"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:textSize="14sp"
+        android:text="• Close/force-stop the app using the most data above\n• Switch WiFi to the 5GHz band if your router has one\n• Move closer to the router / reduce walls in the way\n• Try a Private DNS like 1.1.1.1 or 8.8.8.8 (button above)\n• Restart your router once in a while\n• On mobile data, 5G/4G signal bars matter more than any app setting"/>
+
+</LinearLayout>
+</ScrollView>
