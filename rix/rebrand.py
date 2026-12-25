@@ -1072,9 +1072,11 @@ sub1(mff, '<package android:name="net.kdt.pojavlaunch.ffmpeg"/>',
      '<package android:name="net.kdt.pojavlaunch.ffmpeg"/>\n        <package android:name="com.miui.securitycenter"/>\n        <package android:name="com.miui.powerkeeper"/>')
 
 
-# ---- 29. (only when MJLAUNCHER2=1) "MjLauncher2": same launcher, own package id + label, installs alongside RixLauncher ----
+# ---- 29. (only when MJLAUNCHER2=1) "RixLauncher2": same launcher, own package id + label, installs alongside RixLauncher ----
 if os.environ.get('MJLAUNCHER2') == '1':
-    MID = 'dev.robin.mjlauncher2'
+    MID = 'dev.robin.mjlauncher2'  # package id kept exactly as before: this is what makes a reinstall land as an
+                                    # update instead of "package conflicts with an existing package" - only the
+                                    # user-visible label below changes, never this id or the signing key.
     for base, _, files in os.walk(src):
         if '/.git' in base or '/build' in base: continue
         for f in files:
@@ -1084,7 +1086,75 @@ if os.environ.get('MJLAUNCHER2') == '1':
                 except Exception: continue
                 if NEW_ID in t: wr(fp, t.replace(NEW_ID, MID))
     gg2 = rd(f'{app}/build.gradle')
-    gg2 = re.sub(r'resValue "string", "aerix_app_label", "RixLauncher[^"]*"', 'resValue "string", "aerix_app_label", "MjLauncher2"', gg2)
+    gg2 = re.sub(r'resValue "string", "aerix_app_label", "[^"]*"', 'resValue "string", "aerix_app_label", "RixLauncher2"', gg2)
     wr(f'{app}/build.gradle', gg2)
-    assert 'MjLauncher2' in gg2
-    print('MjLauncher2 variant prepared (own package id + label, non-game category)')
+    assert 'RixLauncher2' in gg2
+    print('RixLauncher2 variant prepared (own package id + label, non-game category)')
+
+    # the generic update-checker (section 8) points every variant at the "rixlauncher" release and the
+    # "RixLauncher.apk" asset - which belongs to the OTHER variant (package dev.robin.rixlauncher). An
+    # in-app "check for update" on this variant would therefore try to install a differently-packaged
+    # APK over itself, which is exactly the kind of mismatch that produces an install conflict. Point
+    # this variant at its own release tag and its own asset name instead.
+    sub1(f'{B}/LauncherUpdater.kt', 'https://api.github.com/repos/sh4rps/Mojo-launcher/releases/tags/rixlauncher',
+         'https://api.github.com/repos/sh4rps/Mojo-launcher/releases/tags/mjlauncher2')
+    sub1(f'{B}/LauncherUpdater.kt', 'github.com/sh4rps/Mojo-launcher/releases/tag/rixlauncher',
+         'github.com/sh4rps/Mojo-launcher/releases/tag/mjlauncher2')
+    sub1(pol, '"RixLauncher.apk"', '"RixLauncher2.apk"')
+
+    # ---- dark red default theme (instead of the stock teal) ----
+    surf = f'{A}/../theme/AerixSurface.kt'
+    sub1(surf, 'Color(0xFF07131D)', 'Color(0xFF160808)')             # canvas
+    sub1(surf, 'val accentDefault = Color(0xFF8DEFE0)', 'val accentDefault = Color(0xFFE53935)')
+    sub1(surf, 'Color(0x668DEFE0)', 'Color(0x66E53935)')             # accentGlow
+    sub1(surf, 'Color(0x5539C8C1)', 'Color(0x55B71C1C)')             # accentContainerDefault
+    sub1(surf, 'Color(0xFF06201D)', 'Color(0xFFFFFFFF)')             # onAccentDefault - white reads better on red
+
+    # ---- slightly sharper corners, so the shape language doesn't read as identical to stock Aerix ----
+    sub1(surf, '''object AerixRadii {
+    val square: Dp = 0.dp
+    val tiny: Dp = 4.dp
+    val micro: Dp = 6.dp
+    val compact: Dp = 8.dp
+    val controlSmall: Dp = 10.dp
+    val control: Dp = 12.dp
+    val cardSmall: Dp = 16.dp
+    val card: Dp = 18.dp
+    val cardLarge: Dp = 20.dp
+    val panelSmall: Dp = 22.dp
+    val panel: Dp = 24.dp
+    val dialog: Dp = 28.dp
+    val hero: Dp = 32.dp
+    val pill: Dp = 50.dp
+}''', '''object AerixRadii {
+    val square: Dp = 0.dp
+    val tiny: Dp = 4.dp
+    val micro: Dp = 6.dp
+    val compact: Dp = 8.dp
+    val controlSmall: Dp = 9.dp
+    val control: Dp = 10.dp
+    val cardSmall: Dp = 13.dp
+    val card: Dp = 15.dp
+    val cardLarge: Dp = 16.dp
+    val panelSmall: Dp = 18.dp
+    val panel: Dp = 20.dp
+    val dialog: Dp = 22.dp
+    val hero: Dp = 26.dp
+    val pill: Dp = 50.dp
+}''')
+
+    # ---- bundled video wallpaper (CI downloads + encodes it into rix/res before this script runs), ----
+    # ---- set as the default background. Falls back to the stock default if that step didn't run. ----
+    has_clip = os.path.exists(f'{rix}/res/raw/aerix_clip_rix_wallpaper.mp4') and \
+               os.path.exists(f'{rix}/res/drawable-nodpi/aerix_clip_poster_rix_wallpaper.jpg')
+    if has_clip:
+        clips_kt = f'{main}/java/net/kdt/pojavlaunch/aerix/components/BundledClips.kt'
+        sub1(clips_kt, 'val BundledClips: List<BundledClip> = listOf(\n',
+             'val BundledClips: List<BundledClip> = listOf(\n'
+             '    BundledClip("rix_wallpaper", "RixLauncher2", "Your own clip", Color(0xFFE53935), '
+             'R.raw.aerix_clip_rix_wallpaper, R.drawable.aerix_clip_poster_rix_wallpaper),\n')
+        sub1(f'{B}/AerixPreferences.kt', 'const val DEFAULT_WALLPAPER = "wp_01_lush_caves"',
+             'const val DEFAULT_WALLPAPER = "clipasset:rix_wallpaper"')
+        print('rix_wallpaper clip wired in and set as the default background')
+    else:
+        print('WARN rix_wallpaper clip/poster not found under rix/res - default wallpaper left unchanged')

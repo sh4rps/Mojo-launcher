@@ -1,4 +1,4 @@
-name: MjLauncher2 (build)
+name: RixLauncher2 (build)
 on:
   workflow_dispatch:
     inputs:
@@ -28,6 +28,23 @@ jobs:
           workflow_conclusion: success
           name: output-aar
           path: src/app_pojavlauncher/libs
+      - name: Download the wallpaper video
+        continue-on-error: true
+        run: |
+          sudo apt-get update -y -qq && sudo apt-get install -y -qq ffmpeg
+          pip install --quiet --upgrade yt-dlp
+          mkdir -p rix/res/raw rix/res/drawable-nodpi
+          yt-dlp -f "bv*[height<=720]+ba/b[height<=720]/b" --merge-output-format mp4 \
+            -o /tmp/wallpaper_src.%(ext)s "https://youtu.be/2_d41Uey2w8"
+          SRC=$(ls /tmp/wallpaper_src.* | head -1)
+          # Full video, looped by the app itself - this just re-encodes it (muted, scaled to the same
+          # 960x540 the other bundled clips use) so it's small enough to ship and decodes in hardware.
+          ffmpeg -y -i "$SRC" -an -vf "scale=960:540:force_original_aspect_ratio=increase,crop=960:540" \
+            -c:v libx264 -profile:v main -crf 26 -preset veryfast -movflags +faststart \
+            rix/res/raw/aerix_clip_rix_wallpaper.mp4
+          ffmpeg -y -i rix/res/raw/aerix_clip_rix_wallpaper.mp4 -frames:v 1 -q:v 3 \
+            rix/res/drawable-nodpi/aerix_clip_poster_rix_wallpaper.jpg
+          ls -la rix/res/raw/aerix_clip_rix_wallpaper.mp4 rix/res/drawable-nodpi/aerix_clip_poster_rix_wallpaper.jpg
       - name: Rebrand as RixLauncher
         env: { GITHUB_RUN_NUMBER: "${{ github.run_number }}" }
         run: MJLAUNCHER2=1 python3 rix/rebrand.py src rix
@@ -48,6 +65,6 @@ jobs:
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
           APK=$(ls src/app_pojavlauncher/build/outputs/apk/noruntime/release/*.apk | head -1)
-          cp "$APK" MjLauncher2.apk; ls -l MjLauncher2.apk
+          cp "$APK" RixLauncher2.apk; ls -l RixLauncher2.apk
           gh release delete mjlauncher2 -y --cleanup-tag || true
-          gh release create mjlauncher2 MjLauncher2.apk --title "MjLauncher2" --notes "rix-version: 2.5.${{ github.run_number }}. RixLauncher: a rebranded build of Aerix Launcher (LGPL-3.0, source: https://github.com/entitybrian69-bit/Aerix-launcher). New name and logo, arm64 only, English+Hindi only, game folder games/RixLauncher in internal storage (needs All files access). Runtimes download on demand. Untested on device. Not affiliated with the Aerix Launcher author."
+          gh release create mjlauncher2 RixLauncher2.apk --title "RixLauncher2" --notes "rix-version: 2.5.${{ github.run_number }}. RixLauncher2: a rebranded build of Aerix Launcher (LGPL-3.0, source: https://github.com/entitybrian69-bit/Aerix-launcher), own package id so it installs as an update over the previous MjLauncher2/RixLauncher2 build rather than conflicting with it, and never merges with the separate RixLauncher build. Dark red default theme, your own looping video wallpaper, slightly reshaped UI. arm64 only, English+Hindi only, game folder games/RixLauncher in internal storage (needs All files access). Runtimes download on demand. Untested on device. Not affiliated with the Aerix Launcher author."
