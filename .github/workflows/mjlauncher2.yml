@@ -34,16 +34,13 @@ jobs:
           sudo apt-get update -y -qq && sudo apt-get install -y -qq ffmpeg
           pip install --quiet --upgrade yt-dlp
           mkdir -p rix/res/raw rix/res/drawable-nodpi
-          yt-dlp -f "bv*[height<=720]+ba/b[height<=720]/b" --merge-output-format mp4 \
-            -o /tmp/wallpaper_src.%(ext)s "https://youtu.be/2_d41Uey2w8"
-          SRC=$(ls /tmp/wallpaper_src.* | head -1)
+          YT_URL="https://youtu.be/2_d41Uey2w8"
+          yt-dlp -f "bv*[height<=720]+ba/b[height<=720]/b" --merge-output-format mp4 -o /tmp/wallpaper_src.mp4 "$YT_URL"
+          SRC=/tmp/wallpaper_src.mp4
           # Full video, looped by the app itself - this just re-encodes it (muted, scaled to the same
           # 960x540 the other bundled clips use) so it's small enough to ship and decodes in hardware.
-          ffmpeg -y -i "$SRC" -an -vf "scale=960:540:force_original_aspect_ratio=increase,crop=960:540" \
-            -c:v libx264 -profile:v main -crf 26 -preset veryfast -movflags +faststart \
-            rix/res/raw/aerix_clip_rix_wallpaper.mp4
-          ffmpeg -y -i rix/res/raw/aerix_clip_rix_wallpaper.mp4 -frames:v 1 -q:v 3 \
-            rix/res/drawable-nodpi/aerix_clip_poster_rix_wallpaper.jpg
+          ffmpeg -y -i "$SRC" -an -vf "scale=960:540:force_original_aspect_ratio=increase,crop=960:540" -c:v libx264 -profile:v main -crf 26 -preset veryfast -movflags +faststart rix/res/raw/aerix_clip_rix_wallpaper.mp4
+          ffmpeg -y -i rix/res/raw/aerix_clip_rix_wallpaper.mp4 -frames:v 1 -q:v 3 rix/res/drawable-nodpi/aerix_clip_poster_rix_wallpaper.jpg
           ls -la rix/res/raw/aerix_clip_rix_wallpaper.mp4 rix/res/drawable-nodpi/aerix_clip_poster_rix_wallpaper.jpg
       - name: Rebrand as RixLauncher
         env: { GITHUB_RUN_NUMBER: "${{ github.run_number }}" }
