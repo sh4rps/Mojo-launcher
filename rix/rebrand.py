@@ -1158,3 +1158,24 @@ if os.environ.get('MJLAUNCHER2') == '1':
         print('rix_wallpaper clip wired in and set as the default background')
     else:
         print('WARN rix_wallpaper clip/poster not found under rix/res - default wallpaper left unchanged')
+
+    # ---- remove the "Performance" settings tab and the in-game "Booster" quick setting ----
+    # Both drive big-core-affinity pinning, forced display-mode/refresh-rate switches and other
+    # low-level tweaks (GameManager game-mode, sustained-performance window flag, native CPU affinity
+    # pin) that this variant doesn't want exposed; just hide the entry points, no engine changes.
+    settings_kt = f'{A}/screens/SettingsScreen.kt'
+    sub1(settings_kt, '    SettingTabItem(AerixNav.TAB_PERFORMANCE, R.drawable.ic_px_speed, "Performance"),\n', '')
+    sub1(settings_kt, '                AerixNav.TAB_PERFORMANCE -> PerformanceTabContent(activity)\n', '')
+
+    gms = f'{main}/java/net/kdt/pojavlaunch/aerix/ui/game/GameMenuScreen.kt'
+    sub1(gms, '''                    // The performance deck, right where the player is already flipping switches.
+                    CompactMenuButton(
+                        label = stringResource(R.string.aerix_ingame_menu_booster),
+                        iconRes = R.drawable.ic_px_speed,
+                        color = palette.accent,
+                        compact = compact,
+                        height = rowHeight,
+                        onClick = onOpenBooster
+                    )
+''', '')
+    print('Performance settings tab and in-game Booster button removed')
