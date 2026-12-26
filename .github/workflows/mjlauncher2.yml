@@ -28,6 +28,16 @@ jobs:
           workflow_conclusion: success
           name: output-aar
           path: src/app_pojavlauncher/libs
+      - name: Bundle Mesa libraries for the Vulkan renderer
+        run: |
+          curl -fsSL -o /tmp/mojo.apk https://github.com/MojoLauncher/MojoLauncher/releases/download/justicia-h2/MojoLauncher-release.apk
+          DEST=src/app_pojavlauncher/src/main/jniLibs/arm64-v8a
+          mkdir -p "$DEST"
+          for lib in libEGL_mesa.so libgallium_dri.so libdrm.so libvulkan_freedreno.so; do
+            unzip -o -j /tmp/mojo.apk "lib/arm64-v8a/$lib" -d "$DEST"
+            test -s "$DEST/$lib"
+          done
+          ls -lh "$DEST"
       - name: Download the wallpaper video
         continue-on-error: true
         run: |
@@ -47,6 +57,8 @@ jobs:
         run: MJLAUNCHER2=1 python3 rix/rebrand.py src rix
       - name: Fix LTW renderer context
         run: python3 rix/ltw_fix.py src
+      - name: Add the Vulkan Renderer switch
+        run: python3 rix/vulkan_toggle.py src
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14.3" }
       - name: Build
