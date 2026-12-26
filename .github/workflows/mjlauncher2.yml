@@ -45,6 +45,8 @@ jobs:
       - name: Rebrand as RixLauncher
         env: { GITHUB_RUN_NUMBER: "${{ github.run_number }}" }
         run: MJLAUNCHER2=1 python3 rix/rebrand.py src rix
+      - name: Fix LTW renderer context
+        run: python3 rix/ltw_fix.py src
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14.3" }
       - name: Build
