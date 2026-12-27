@@ -6,10 +6,12 @@
 * In-game: the same switch in the Quick Settings side dialog that opens in the game.
 * Engine: libaerix_framegen.so, linked into the bundled libglfw.so, hooks glfwSwapBuffers. It
   captures each real frame, estimates a dense optical flow to the previous frame on the GPU
-  (three-level Lucas-Kanade pyramid, both directions) and presents one motion-compensated
-  in-between frame between two real frames. Pixels whose motion is not confirmed by a
-  forward/backward round-trip test fall back to the exact current frame, so a generated frame
-  is never blurred, smeared or torn; the real frame is always shown untouched first.
+  (small three-level Lucas-Kanade pyramid, half-float targets, both directions, 3x3-smoothed)
+  and presents one motion-compensated in-between frame between two real frames. Soft
+  round-trip and photometric confidence weights fall back to the exact current frame, so a
+  generated frame is never blurred, smeared, torn or noisy; the real frame is always shown
+  untouched first. An adaptive gate keeps the effect idle when the game already runs close to
+  the display refresh rate, and the FPS counter counts the generated frames.
 
 usage: framegen.py <aerix-source-dir>
 """
@@ -94,7 +96,7 @@ sub1(ss,
      '                MiraiSwitchSettingsCard(\n'
      '                    position = CardPosition.Top,\n'
      '                    title = "DLSS 5 Frame Generation",\n'
-     '                    summary = "Fake DLSS-style frame generation: puts one smooth, motion-tracked in-between frame between real frames, so 30 FPS feels like 60. It follows the real pixels and drops uncertain frames instead of blurring or tearing them. Works on OpenLTW and Vulkan. Applies at once, also in game. Turn it off if your device gets slower.",\n'
+     '                    summary = "Fake DLSS-style frame generation: puts one smooth, motion-tracked in-between frame between real frames, so 30 FPS feels like 60. Motion data is kept in high precision and smoothed, and uncertain pixels show the exact real frame, so frames stay sharp and clean. It stays idle when your FPS is already near the screen refresh rate, so high-FPS games are not slowed down. Works on OpenLTW and Vulkan. Applies at once, also in game.",\n'
      '                    checked = frameGenEnabled,\n'
      '                    onCheckedChange = { isOn ->\n'
      '                        frameGenEnabled = isOn\n'
