@@ -33,8 +33,11 @@ GLFWAPI void glfwSwapBuffers(GLFWwindow* handle) {
     }
     aerixOriginalSwapBuffers(handle);
     if (hasContext) {
-        // Presents the generated in-between frame; does nothing when there is none.
-        rix_fg_post_swap(handle, (void (*)(void*)) aerixOriginalSwapBuffers);
+        // Presents the generated in-between frame; returns 1 when one was shown. The FPS
+        // counter counts every presented frame, so the shown FPS doubles while generating
+        // instead of dropping to the real (halved) frame rate.
+        int generated = rix_fg_post_swap(handle, (void (*)(void*)) aerixOriginalSwapBuffers);
         aerix_record_frame();
+        if (generated > 0) aerix_record_frame();
     }
 }
