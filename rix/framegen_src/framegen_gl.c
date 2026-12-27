@@ -1,21 +1,32 @@
-// DLSS 5 Frame Generation (RixLauncher) - native GL engine.
+// DLSS 5 Frame Generation (RixLauncher) - native GL engine (v2: light and clean).
 //
 // What it does
 // ------------
 // The real game frame N is captured from the back buffer right before the normal swap. A
 // dense optical flow is estimated on the GPU between frame N-1 and frame N (Lucas-Kanade on a
-// three-level luma pyramid, once in each direction). After frame N has been presented, an
-// in-between frame (t = 0.5) is composed by warping both real frames along the flow (prev
-// forward, current backward) and drawn into the back buffer, then presented with one more
-// swap. Result: 2x the presented frame rate with motion that follows the real pixels.
+// three-level luma pyramid, once in each direction, smoothed with a 3x3 Gaussian). After
+// frame N has been presented, an in-between frame (t = 0.5) is composed by warping both real
+// frames along the flow (prev forward, current backward) and drawn into the back buffer, then
+// presented with one more swap.
 //
-// Why it stays sharp
-// ------------------
-// Every pixel is checked with a forward/backward round-trip test. Only pixels whose motion is
-// verified within ~1-2 pixels are interpolated; everything else (scene cuts, UI changes,
-// content that just appeared or is being covered, flow that saturated) shows the exact current
-// frame instead. So a wrong motion guess can make a frame repeat, but it can never smear,
-// ghost or tear the picture. The current frame is always shown untouched first.
+// Why it stays sharp and does not shimmer
+// ---------------------------------------
+// * Flow and derivatives are stored in half-float render targets (RG16F / RGBA16F) when the
+//   renderer supports them. The old RGBA8 storage quantised the flow by ~1.5 full-res pixels
+//   per step, which was visible as noise; RGBA8 is only a fallback now.
+// * The flow field is smoothed once before the composite, which removes per-frame jitter.
+// * The composite uses three smooth confidence weights: a forward/backward round-trip test, a
+//   photometric test (both warped samples must agree, so occlusions and UI changes are not
+//   blended), and the exact current-frame pixel as the base. No hard thresholds, so there is
+//   no patchwork between blended and non-blended areas.
+//
+// Why it is cheap
+// ---------------
+// * Flow resolution is smaller (w/8, 48..160 px wide), fewer solve iterations, one smoothing
+//   pass; the whole flow stage is a handful of passes on ~160x72 targets.
+// * The GL state is saved once before the frame and restored once after the generated frame.
+// * The adaptive gate (framegen.c) keeps the effect completely idle when the game already
+//   runs close to the display refresh rate, so a 100+ FPS game is not slowed down.
 //
 // Safety
 // ------
@@ -59,6 +70,9 @@ typedef unsigned char fgb;
 #define FG_CLAMP_TO_EDGE 0x812Fu
 #define FG_RGBA 0x1908u
 #define FG_RGBA8 0x8058u
+#define FG_RGBA16F 0x881Au
+#define FG_RG 0x8227u
+#define FG_RG16F 0x822Fu
 #define FG_FRAGMENT_SHADER 0x8B30u
 #define FG_VERTEX_SHADER 0x8B31u
 #define FG_COMPILE_STATUS 0x8B81u
@@ -89,12 +103,13 @@ typedef unsigned char fgb;
 
 // ---- tuning constants ----------------------------------------------------------------------
 #define FG_LEVELS 3
-// Flow range (level texels) for levels 0 (1/6 frame), 1, 2. Level 0: 16 texels = ~96 px at 1080p.
-static const int kFlowMax[FG_LEVELS] = { 16, 24, 32 };
-static const int kIterations[FG_LEVELS] = { 4, 5, 7 };
+// Flow range (level texels) for levels 0 (1/8 frame), 1, 2; iterations per level.
+static const int kFlowMax[FG_LEVELS] = { 12, 20, 28 };
+static const int kIterations[FG_LEVELS] = { 2, 3, 4 };
 static const fgf kStep[FG_LEVELS] = { 0.5f, 0.75f, 1.0f };
 #define FG_LAMBDA 0.0004f
-#define FG_TAU 1.25f
+#define FG_TAU 2.0f        // round-trip tolerance, full-res pixels
+#define FG_PHOTO 0.12f     // photometric tolerance (RGB distance)
 
 // Capabilities we switch off while our passes run (saved and restored around each entry point).
 static const fgu kCaps[] = {
@@ -350,6 +365,10 @@ static void gl_restore(void) {
     SV.valid = 0;
 }
 
+void fg_gl_restore(void) {
+    if (g_gl_loaded) gl_restore();
+}
+
 // ---- engine state ---------------------------------------------------------------------------
 typedef struct {
     int built;
@@ -358,6 +377,7 @@ typedef struct {
     int lw[FG_LEVELS];       // level sizes, 0 = finest
     int lh[FG_LEVELS];
     int msaa;
+    int float_mode;          // half-float render targets available
     int flow_valid;
 
     fgu frame[2];
@@ -371,28 +391,29 @@ typedef struct {
     fgu deriv;
     fgu fboDeriv;
 
-    fgu flowP, flowQ;        // final flow fields for the composite pass
+    fgu flowP, flowQ;        // final (smoothed) flow fields for the composite pass
 
     fgu vao, vbo;
 
-    fgu pDown, pDeriv, pSolve, pUp, pComp;
+    fgu pDown, pDeriv, pSolve, pUp, pSmooth, pComp;
     fgi dSrc, dTexel;
     fgi dvSrc, dvRef, dvFlow, dvSize, dvMax;
     fgi sDeriv, sFlow, sSize, sMax, sStep, sLambda;
+    fgi smFlow, smSize, smMax;
     fgi uCoarse, uCoarseMax, uFineMax;
-    fgi cPrev, cCur, cP, cQ, cRes, cScale, cTau;
+    fgi cPrev, cCur, cP, cQ, cRes, cScale, cTau, cPhoto;
 } FgState;
 
 static FgState S;
 
 // ---- object creation helpers -----------------------------------------------------------------
-static fgu make_texture(int w, int h) {
+static fgu make_texture(int w, int h, fgu internal, fgu format, fgu type) {
     fgu t = 0;
     G.GenTextures(1, &t);
     if (!t) return 0;
     G.ActiveTexture(FG_TEXTURE0);
     G.BindTexture(FG_TEXTURE_2D, t);
-    G.TexImage2D(FG_TEXTURE_2D, 0, (fgi) FG_RGBA8, w, h, 0, FG_RGBA, FG_UNSIGNED_BYTE, NULL);
+    G.TexImage2D(FG_TEXTURE_2D, 0, (fgi) internal, w, h, 0, format, type, NULL);
     G.TexParameteri(FG_TEXTURE_2D, FG_TEXTURE_MIN_FILTER, (fgi) FG_LINEAR);
     G.TexParameteri(FG_TEXTURE_2D, FG_TEXTURE_MAG_FILTER, (fgi) FG_LINEAR);
     G.TexParameteri(FG_TEXTURE_2D, FG_TEXTURE_WRAP_S, (fgi) FG_CLAMP_TO_EDGE);
@@ -416,11 +437,53 @@ static fgu make_fbo(fgu tex) {
 }
 
 static int make_target(int w, int h, fgu* tex, fgu* fbo) {
-    *tex = make_texture(w, h);
+    *tex = make_texture(w, h, FG_RGBA8, FG_RGBA, FG_UNSIGNED_BYTE);
     if (!*tex) return 0;
     *fbo = make_fbo(*tex);
     if (!*fbo) return 0;
     return 1;
+}
+
+// Target for flow / derivative data: half-float when the renderer can draw to it.
+static int make_data_target(int w, int h, int flow, fgu* tex, fgu* fbo) {
+    if (S.float_mode) {
+        if (flow) *tex = make_texture(w, h, FG_RG16F, FG_RG, FG_FLOAT);
+        else *tex = make_texture(w, h, FG_RGBA16F, FG_RGBA, FG_FLOAT);
+    } else {
+        *tex = make_texture(w, h, FG_RGBA8, FG_RGBA, FG_UNSIGNED_BYTE);
+    }
+    if (!*tex) return 0;
+    *fbo = make_fbo(*tex);
+    if (!*fbo) return 0;
+    return 1;
+}
+
+static int probe_format(fgu internal, fgu format, fgu type) {
+    int ok = 0;
+    fgu t = 0, f = 0;
+    clear_errors();
+    G.GenTextures(1, &t);
+    if (t) {
+        G.ActiveTexture(FG_TEXTURE0);
+        G.BindTexture(FG_TEXTURE_2D, t);
+        G.TexImage2D(FG_TEXTURE_2D, 0, (fgi) internal, 8, 8, 0, format, type, NULL);
+        G.TexParameteri(FG_TEXTURE_2D, FG_TEXTURE_MIN_FILTER, (fgi) FG_LINEAR);
+        G.TexParameteri(FG_TEXTURE_2D, FG_TEXTURE_MAG_FILTER, (fgi) FG_LINEAR);
+        G.TexParameteri(FG_TEXTURE_2D, FG_TEXTURE_WRAP_S, (fgi) FG_CLAMP_TO_EDGE);
+        G.TexParameteri(FG_TEXTURE_2D, FG_TEXTURE_WRAP_T, (fgi) FG_CLAMP_TO_EDGE);
+        G.GenFramebuffers(1, &f);
+        if (f) {
+            G.BindFramebuffer(FG_FRAMEBUFFER, f);
+            G.FramebufferTexture2D(FG_FRAMEBUFFER, FG_COLOR_ATTACHMENT0, FG_TEXTURE_2D, t, 0);
+            ok = G.CheckFramebufferStatus(FG_FRAMEBUFFER) == FG_FRAMEBUFFER_COMPLETE &&
+                 G.GetError() == FG_NO_ERROR;
+        }
+        G.BindFramebuffer(FG_FRAMEBUFFER, 0);
+        if (f && G.DeleteFramebuffers) G.DeleteFramebuffers(1, &f);
+        if (G.DeleteTextures) G.DeleteTextures(1, &t);
+    }
+    clear_errors();
+    return ok;
 }
 
 static fgu compile_shader(fgu type, const char* src) {
@@ -447,10 +510,20 @@ static fgu compile_shader(fgu type, const char* src) {
     return sh;
 }
 
-static fgu link_program(const char* fs_src) {
+// Links a fragment shader built from `head` (version + encoding macros) and `fs_src`.
+static fgu link_program(const char* head, const char* fs_src) {
     fgu vs = compile_shader(FG_VERTEX_SHADER, FG_VS);
     if (!vs) return 0;
-    fgu fs = compile_shader(FG_FRAGMENT_SHADER, fs_src);
+    size_t hlen = strlen(head), blen = strlen(fs_src);
+    char* full = (char*) malloc(hlen + blen + 1);
+    if (!full) {
+        if (G.DeleteShader) G.DeleteShader(vs);
+        return 0;
+    }
+    memcpy(full, head, hlen);
+    memcpy(full + hlen, fs_src, blen + 1);
+    fgu fs = compile_shader(FG_FRAGMENT_SHADER, full);
+    free(full);
     if (!fs) {
         if (G.DeleteShader) G.DeleteShader(vs);
         return 0;
@@ -496,7 +569,7 @@ static char* build_solve_source(void) {
         for (int i = -2; i <= 2; i++) {
             fgf w = (fgf) (gw[i + 2] * gw[j + 2]) / 256.0f;
             int n = snprintf(taps + used, sizeof(taps) - used,
-                             "    v = texture(uDeriv, vUv + vec2(%d.0, %d.0) * tx).rgb - vec3(0.5);\n"
+                             "    v = FG_DEC_DERIV(uDeriv, vUv + vec2(%d.0, %d.0) * tx);\n"
                              "    gxx += %.8ff * v.x * v.x; gxy += %.8ff * v.x * v.y; "
                              "gyy += %.8ff * v.y * v.y; bx += %.8ff * v.x * v.z; by += %.8ff * v.y * v.z;\n",
                              i, j, w, w, w, w, w);
@@ -526,17 +599,20 @@ static int setup_geometry(void) {
 }
 
 static int setup_programs(void) {
-    S.pDown = link_program(FG_FS_DOWN);
+    const char* head = S.float_mode ? FG_HEAD_FLOAT : FG_HEAD_8BIT;
+    S.pDown = link_program(head, FG_FS_DOWN);
     if (!S.pDown) return 0;
-    S.pDeriv = link_program(FG_FS_DERIV);
+    S.pDeriv = link_program(head, FG_FS_DERIV);
     if (!S.pDeriv) return 0;
-    S.pUp = link_program(FG_FS_UP);
+    S.pUp = link_program(head, FG_FS_UP);
     if (!S.pUp) return 0;
-    S.pComp = link_program(FG_FS_COMP);
+    S.pSmooth = link_program(head, FG_FS_SMOOTH);
+    if (!S.pSmooth) return 0;
+    S.pComp = link_program(head, FG_FS_COMP);
     if (!S.pComp) return 0;
     char* solve_src = build_solve_source();
     if (!solve_src) return 0;
-    S.pSolve = link_program(solve_src);
+    S.pSolve = link_program(head, solve_src);
     free(solve_src);
     if (!S.pSolve) return 0;
 
@@ -553,6 +629,9 @@ static int setup_programs(void) {
     S.sMax = G.GetUniformLocation(S.pSolve, "uFlowMax");
     S.sStep = G.GetUniformLocation(S.pSolve, "uStep");
     S.sLambda = G.GetUniformLocation(S.pSolve, "uLambda");
+    S.smFlow = G.GetUniformLocation(S.pSmooth, "uFlow");
+    S.smSize = G.GetUniformLocation(S.pSmooth, "uSize");
+    S.smMax = G.GetUniformLocation(S.pSmooth, "uFlowMax");
     S.uCoarse = G.GetUniformLocation(S.pUp, "uCoarse");
     S.uCoarseMax = G.GetUniformLocation(S.pUp, "uCoarseMax");
     S.uFineMax = G.GetUniformLocation(S.pUp, "uFineMax");
@@ -563,11 +642,13 @@ static int setup_programs(void) {
     S.cRes = G.GetUniformLocation(S.pComp, "uRes");
     S.cScale = G.GetUniformLocation(S.pComp, "uFlowScale");
     S.cTau = G.GetUniformLocation(S.pComp, "uTau");
+    S.cPhoto = G.GetUniformLocation(S.pComp, "uPhoto");
     if (S.dSrc < 0 || S.dTexel < 0 || S.dvSrc < 0 || S.dvRef < 0 || S.dvFlow < 0 ||
         S.dvSize < 0 || S.dvMax < 0 || S.sDeriv < 0 || S.sFlow < 0 || S.sSize < 0 ||
-        S.sMax < 0 || S.sStep < 0 || S.sLambda < 0 || S.uCoarse < 0 || S.uCoarseMax < 0 ||
+        S.sMax < 0 || S.sStep < 0 || S.sLambda < 0 || S.smFlow < 0 || S.smSize < 0 ||
+        S.smMax < 0 || S.uCoarse < 0 || S.uCoarseMax < 0 ||
         S.uFineMax < 0 || S.cPrev < 0 || S.cCur < 0 || S.cP < 0 || S.cQ < 0 || S.cRes < 0 ||
-        S.cScale < 0 || S.cTau < 0) {
+        S.cScale < 0 || S.cTau < 0 || S.cPhoto < 0) {
         LOGE("uniform location missing");
         return 0;
     }
@@ -576,13 +657,13 @@ static int setup_programs(void) {
 
 static int build_targets(void) {
     int w = S.w, h = S.h;
-    int fw = w / 6;
-    if (fw < 64) fw = 64;
-    if (fw > 288) fw = 288;
+    int fw = w / 8;
+    if (fw < 48) fw = 48;
+    if (fw > 160) fw = 160;
     fw &= ~7;
     int fh = (int) ((double) h * ((double) fw / (double) w) + 0.5);
-    if (fh < 32) fh = 32;
-    if (fh > 288) fh = 288;
+    if (fh < 24) fh = 24;
+    if (fh > 160) fh = 160;
     fh &= ~7;
     S.fw = fw;
     S.fh = fh;
@@ -598,11 +679,11 @@ static int build_targets(void) {
         if (!make_target(w, h, &S.frame[i], &S.fboFrame[i])) return 0;
         for (int l = 0; l < FG_LEVELS; l++) {
             if (!make_target(S.lw[l], S.lh[l], &S.luma[i][l], &S.fboLuma[i][l])) return 0;
-            if (!make_target(S.lw[l], S.lh[l], &S.flow[i][l], &S.fboFlow[i][l])) return 0;
-            if (!make_target(S.lw[l], S.lh[l], &S.flowTmp[i][l], &S.fboFlowTmp[i][l])) return 0;
+            if (!make_data_target(S.lw[l], S.lh[l], 1, &S.flow[i][l], &S.fboFlow[i][l])) return 0;
+            if (!make_data_target(S.lw[l], S.lh[l], 1, &S.flowTmp[i][l], &S.fboFlowTmp[i][l])) return 0;
         }
     }
-    if (!make_target(fw, fh, &S.deriv, &S.fboDeriv)) return 0;
+    if (!make_data_target(fw, fh, 0, &S.deriv, &S.fboDeriv)) return 0;
     return 1;
 }
 
@@ -640,9 +721,10 @@ static void destroy_objects(void) {
         if (S.pDeriv) G.DeleteProgram(S.pDeriv);
         if (S.pSolve) G.DeleteProgram(S.pSolve);
         if (S.pUp) G.DeleteProgram(S.pUp);
+        if (S.pSmooth) G.DeleteProgram(S.pSmooth);
         if (S.pComp) G.DeleteProgram(S.pComp);
     }
-    S.pDown = S.pDeriv = S.pSolve = S.pUp = S.pComp = 0;
+    S.pDown = S.pDeriv = S.pSolve = S.pUp = S.pSmooth = S.pComp = 0;
     if (S.vbo) {
         // glDeleteBuffers is not in the required set; leaking one 24-byte buffer per resize is fine.
         S.vbo = 0;
@@ -756,7 +838,8 @@ static int run_flow(int dir, int src_slot, int ref_slot, fgu* out_tex) {
     // Coarsest level starts from zero motion.
     G.BindFramebuffer(FG_FRAMEBUFFER, main_slot.fbo);
     G.ColorMask(1, 1, 1, 1);
-    G.ClearColor(0.5f, 0.5f, 0.5f, 1.0f);
+    if (S.float_mode) G.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    else G.ClearColor(0.5f, 0.5f, 0.5f, 1.0f);
     G.Clear(FG_COLOR_BUFFER_BIT);
     lk_iterate(2, src_slot, ref_slot, &main_slot, &tmp_slot, kIterations[2], kStep[2]);
 
@@ -776,7 +859,19 @@ static int run_flow(int dir, int src_slot, int ref_slot, fgu* out_tex) {
         tmp_slot = next_tmp;
         lk_iterate(level, src_slot, ref_slot, &main_slot, &tmp_slot, kIterations[level], kStep[level]);
     }
-    *out_tex = main_slot.tex;
+
+    // Final 3x3 smoothing at the finest level into the other level-0 slot (tmp_slot, which is
+    // free because main_slot holds the solved field).
+    FlowSlot smooth_slot = tmp_slot;
+    bind_tex(0, main_slot.tex);
+    G.UseProgram(S.pSmooth);
+    G.Uniform1i(S.smFlow, 0);
+    G.Uniform2f(S.smSize, (fgf) S.lw[0], (fgf) S.lh[0]);
+    G.Uniform1f(S.smMax, (fgf) kFlowMax[0]);
+    G.BindFramebuffer(FG_FRAMEBUFFER, smooth_slot.fbo);
+    G.Viewport(0, 0, S.lw[0], S.lh[0]);
+    G.DrawArrays(FG_TRIANGLES, 0, 3);
+    *out_tex = smooth_slot.tex;
     return 1;
 }
 
@@ -807,6 +902,12 @@ int fg_gl_init(void* (*resolve)(const char*), int width, int height) {
         ok = 0;
     }
     if (ok) ok = setup_geometry();
+    S.float_mode = 0;
+    if (ok) {
+        S.float_mode = probe_format(FG_RGBA16F, FG_RGBA, FG_FLOAT) &&
+                       probe_format(FG_RG16F, FG_RG, FG_FLOAT);
+        if (!S.float_mode) LOGI("half-float targets unavailable, using RGBA8 flow");
+    }
     if (ok) ok = setup_programs();
     if (ok) ok = build_targets();
     if (ok) {
@@ -819,13 +920,15 @@ int fg_gl_init(void* (*resolve)(const char*), int width, int height) {
     if (!ok) destroy_objects();
     S.built = ok;
     gl_restore();
-    if (ok) LOGI("frame generation ready: window %dx%d, flow %dx%d, msaa=%d", width, height, S.fw, S.fh, S.msaa);
+    if (ok) LOGI("frame generation ready: window %dx%d, flow %dx%d, msaa=%d, float=%d",
+                 width, height, S.fw, S.fh, S.msaa, S.float_mode);
     return ok;
 }
 
 int fg_gl_pre(int cur_slot, int have_prev) {
     if (!S.built || cur_slot < 0 || cur_slot > 1) return 0;
     int prev_slot = 1 - cur_slot;
+    if (SV.valid) gl_restore();   // recover from an unbalanced previous call
     S.flow_valid = 0;
     gl_save();
     clear_errors();
@@ -855,15 +958,18 @@ int fg_gl_pre(int cur_slot, int have_prev) {
             ok = 0;
         }
     }
-    gl_restore();
+    // Keep the state saved only when the composite pass still has to run in fg_gl_post_swap.
+    if (!ok || !S.flow_valid) gl_restore();
     return ok;
 }
 
 int fg_gl_post_swap(void* handle, void (*swap)(void*), int cur_slot) {
-    if (!S.built || !S.flow_valid || cur_slot < 0 || cur_slot > 1) return 0;
+    if (!S.built || !S.flow_valid || cur_slot < 0 || cur_slot > 1) {
+        gl_restore();
+        return 0;
+    }
     int prev_slot = 1 - cur_slot;
     int result = 0;
-    gl_save();
     clear_errors();
     begin_ops();
 
@@ -877,10 +983,17 @@ int fg_gl_post_swap(void* handle, void (*swap)(void*), int cur_slot) {
     G.Uniform1i(S.cP, 2);
     G.Uniform1i(S.cQ, 3);
     G.Uniform2f(S.cRes, (fgf) S.w, (fgf) S.h);
-    G.Uniform2f(S.cScale,
-                2.0f * (fgf) kFlowMax[0] * (fgf) S.w / (fgf) S.fw,
-                2.0f * (fgf) kFlowMax[0] * (fgf) S.h / (fgf) S.fh);
+    const fgf sx = (fgf) S.w / (fgf) S.fw;
+    const fgf sy = (fgf) S.h / (fgf) S.fh;
+    if (S.float_mode) {
+        G.Uniform2f(S.cScale, sx, sy);
+    } else {
+        G.Uniform2f(S.cScale,
+                    2.0f * (fgf) kFlowMax[0] * sx,
+                    2.0f * (fgf) kFlowMax[0] * sy);
+    }
     G.Uniform1f(S.cTau, FG_TAU);
+    G.Uniform1f(S.cPhoto, FG_PHOTO);
     G.BindFramebuffer(FG_FRAMEBUFFER, 0);
     if (SV.has_draw_buffer && G.DrawBuffer) G.DrawBuffer(FG_BACK);
     G.Viewport(0, 0, S.w, S.h);
