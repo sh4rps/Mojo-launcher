@@ -1159,6 +1159,139 @@ if os.environ.get('MJLAUNCHER2') == '1':
     else:
         print('WARN rix_wallpaper clip/poster not found under rix/res - default wallpaper left unchanged')
 
+    # ---- particle spark effect around the 3D character/skin viewer (Account "Character" screen, ----
+    # ---- and anywhere else AerixSkinPreview3D is used) - purely a decorative Compose Canvas layer ----
+    # ---- drawn over the existing skinview3d WebView, no change to the 3D renderer itself. ----
+    skin_kt = f'{main}/java/net/kdt/pojavlaunch/aerix/components/AerixPlayerSkin.kt'
+    sub1(skin_kt,
+         'import androidx.compose.foundation.Image\nimport androidx.compose.foundation.layout.Box\n',
+         'import androidx.compose.foundation.Canvas\n'
+         'import androidx.compose.foundation.Image\n'
+         'import androidx.compose.foundation.layout.Box\n')
+    sub1(skin_kt,
+         'import androidx.compose.runtime.mutableIntStateOf\nimport androidx.compose.runtime.mutableStateOf\n',
+         'import androidx.compose.runtime.mutableIntStateOf\n'
+         'import androidx.compose.runtime.mutableStateListOf\n'
+         'import androidx.compose.runtime.mutableStateOf\n')
+    sub1(skin_kt,
+         'import androidx.compose.ui.draw.alpha\nimport androidx.compose.ui.graphics.FilterQuality\n',
+         'import androidx.compose.ui.draw.alpha\n'
+         'import androidx.compose.ui.geometry.Offset\n'
+         'import androidx.compose.ui.graphics.Color\n'
+         'import androidx.compose.ui.graphics.FilterQuality\n')
+    sub1(skin_kt,
+         '''        webview = null
+    }
+}
+
+/**
+ * 3D skin preview (mirai SkinPreview3D) with automatic 2D pixel-body fallback on devices whose
+ * Android System WebView lacks WebGL or while the WebView canvas finishes painting.
+ */
+@Composable
+fun AerixSkinPreview3D(''',
+         '''        webview = null
+    }
+}
+
+/**
+ * RixLauncher2: decorative particle-spark effect drawn over the 3D skin preview. Small glowing
+ * motes spawn near the character's feet, drift upward/outward and fade out, looping continuously
+ * while the skin is visible. Plain Canvas draw loop, independent of the skinview3d WebView under it.
+ */
+private data class SkinSpark(
+    var x: Float,
+    var y: Float,
+    val vx: Float,
+    val vy: Float,
+    var life: Float,
+    val maxLife: Float,
+    val radius: Float
+)
+
+@Composable
+private fun SkinSparkleOverlay(modifier: Modifier = Modifier, color: Color = Color(0xFFFFC65C)) {
+    val sparks = remember { mutableStateListOf<SkinSpark>() }
+
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        var lastSpawn = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                val dt = if (lastNanos == 0L) 0f else (nanos - lastNanos) / 1_000_000_000f
+                lastNanos = nanos
+
+                if (sparks.size < 26 && (nanos - lastSpawn) > 90_000_000L) {
+                    lastSpawn = nanos
+                    val sideways = kotlin.random.Random.nextFloat() * 2f - 1f
+                    sparks.add(
+                        SkinSpark(
+                            x = 0.5f + sideways * 0.32f,
+                            y = 0.92f + kotlin.random.Random.nextFloat() * 0.06f,
+                            vx = sideways * 0.05f,
+                            vy = -(0.16f + kotlin.random.Random.nextFloat() * 0.22f),
+                            life = 0f,
+                            maxLife = 1.1f + kotlin.random.Random.nextFloat() * 0.9f,
+                            radius = 2.2f + kotlin.random.Random.nextFloat() * 2.6f
+                        )
+                    )
+                }
+
+                val iterator = sparks.iterator()
+                while (iterator.hasNext()) {
+                    val s = iterator.next()
+                    s.life += dt
+                    s.x += s.vx * dt
+                    s.y += s.vy * dt
+                    if (s.life >= s.maxLife) iterator.remove()
+                }
+            }
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        for (s in sparks) {
+            val progress = (s.life / s.maxLife).coerceIn(0f, 1f)
+            val fade = if (progress < 0.15f) progress / 0.15f else (1f - progress)
+            if (fade <= 0f) continue
+            drawCircle(
+                color = color.copy(alpha = fade.coerceIn(0f, 1f) * 0.85f),
+                radius = s.radius * (0.6f + 0.4f * (1f - progress)),
+                center = Offset(s.x * w, s.y * h)
+            )
+        }
+    }
+}
+
+/**
+ * 3D skin preview (mirai SkinPreview3D) with automatic 2D pixel-body fallback on devices whose
+ * Android System WebView lacks WebGL or while the WebView canvas finishes painting.
+ */
+@Composable
+fun AerixSkinPreview3D(''')
+    sub1(skin_kt,
+         '''                update = { container ->
+                    container.gateOpen = interactionEnabled && isVisible
+                }
+            )
+        }
+
+        if (!webglPainted || webglFailed) {''',
+         '''                update = { container ->
+                    container.gateOpen = interactionEnabled && isVisible
+                }
+            )
+        }
+
+        if (webglPainted && !webglFailed) {
+            SkinSparkleOverlay(modifier = Modifier.matchParentSize())
+        }
+
+        if (!webglPainted || webglFailed) {''')
+    print('particle spark overlay wired into AerixSkinPreview3D')
+
     # ---- remove the "Performance" settings tab and the in-game "Booster" quick setting ----
     # Both drive big-core-affinity pinning, forced display-mode/refresh-rate switches and other
     # low-level tweaks (GameManager game-mode, sustained-performance window flag, native CPU affinity
