@@ -11,6 +11,13 @@ Java_net_kdt_pojavlaunch_game_RixFrameGen_nativeSetEnabled(JNIEnv* env, jclass c
     rix_fg_set_enabled(enabled == JNI_TRUE);
 }
 
+JNIEXPORT void JNICALL
+Java_net_kdt_pojavlaunch_game_RixFrameGen_nativeSetRefreshRate(JNIEnv* env, jclass clazz, jfloat hz) {
+    (void) env;
+    (void) clazz;
+    rix_fg_set_refresh_rate((float) hz);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_net_kdt_pojavlaunch_game_RixFrameGen_nativeIsEnabled(JNIEnv* env, jclass clazz) {
     (void) env;
