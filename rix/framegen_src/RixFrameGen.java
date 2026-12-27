@@ -54,6 +54,7 @@ public final class RixFrameGen {
         try {
             prefs(context).edit().putBoolean(PREF_KEY, enabled).apply();
         } catch (Throwable ignored) { }
+        updateRefreshRate(context);
         setEnabled(enabled);
     }
 
@@ -66,7 +67,25 @@ public final class RixFrameGen {
 
     /** Applies the saved choice; called by the game activity before the game starts rendering. */
     public static void applySaved(Context context) {
+        updateRefreshRate(context);
         setEnabled(isEnabled(context));
+    }
+
+    /**
+     * Tells the engine the display refresh rate. The engine generates no extra frames when the
+     * game already runs close to this rate, so high-FPS games do not lose real FPS.
+     */
+    private static void updateRefreshRate(Context context) {
+        if (!AVAILABLE || context == null) return;
+        try {
+            android.view.Display display = context.getDisplay();
+            if (display == null) {
+                android.view.WindowManager wm =
+                        (android.view.WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null) display = wm.getDefaultDisplay();
+            }
+            if (display != null) nativeSetRefreshRate(display.getRefreshRate());
+        } catch (Throwable ignored) { }
     }
 
     public static boolean isAvailable() {
@@ -92,6 +111,7 @@ public final class RixFrameGen {
     }
 
     private static native void nativeSetEnabled(boolean enabled);
+    private static native void nativeSetRefreshRate(float hz);
     private static native int nativeStatus();
     private static native long nativeGeneratedFrames();
 }
