@@ -49,9 +49,9 @@ public abstract class HudModule extends Module {
         int totalHeight = lineHeight * lines.size() + 4;
         int totalWidth = maxWidth + 8;
 
-        ctx.getMatrices().pushMatrix();
-        ctx.getMatrices().translate(px, py);
-        ctx.getMatrices().scale(sc, sc);
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(px, py, 0);
+        ctx.getMatrices().scale(sc, sc, 1);
 
         if (background.getValue()) {
             if (roundedCorners.getValue()) {
@@ -73,7 +73,7 @@ public abstract class HudModule extends Module {
             }
             ty += lineHeight;
         }
-        ctx.getMatrices().popMatrix();
+        ctx.getMatrices().pop();
     }
 
     /** Rough pixel size at scale 1, used by the HUD editor for drag hit-testing. */
