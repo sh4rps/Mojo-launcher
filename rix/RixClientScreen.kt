@@ -139,7 +139,7 @@ fun RixClientScreen(activity: FragmentActivity, onBack: () -> Unit) {
             GlassPanel(modifier = Modifier.fillMaxWidth(), radius = AerixRadii.card, color = AerixSurface.panelRaised) {
                 Text("How to use in game", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Right Shift: Rix Client menu (all HUDs on/off + settings)\nH: drag & drop HUD editor (move, resize, layouts, reset)\nB: waypoints (create, rename, colours, on/off)\nC: zoom · Left Alt: free look",
+                    "Right Shift: Rix Client menu (all HUDs on/off + settings)\nH: drag & drop HUD editor (move, resize, layouts, reset)\nB: waypoints (create, rename, colours, on/off)\nC: zoom · Left Alt: free look\n1st Person Camera Render: Renderer tab / in-game Quick Settings (first-person + front view render only what the camera sees)",
                     color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp
                 )
                 Spacer(Modifier.height(6.dp))

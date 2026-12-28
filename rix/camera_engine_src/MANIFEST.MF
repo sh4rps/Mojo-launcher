@@ -1,0 +1,4 @@
+Manifest-Version: 1.0
+Premain-Class: aerix.engine.cam.CameraEngineAgent
+Can-Redefine-Classes: true
+Can-Retransform-Classes: true
