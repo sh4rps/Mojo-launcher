@@ -66,10 +66,16 @@ public class RobinConfig {
     /** Called automatically whenever any setting/toggle/keybind changes - keeps everything persisted. */
     public void autosave() {
         if (loading) return;
+        // ModuleManager.INSTANCE is still null while ModuleManager's own constructor is
+        // registering modules (a module's constructor can call setEnabled(...) -> here).
+        // Skip autosave during that window; the real load() after registration (or the next
+        // real change) will persist things properly.
+        if (ModuleManager.INSTANCE == null) return;
         save(activeProfile);
     }
 
     public void save(String profile) {
+        if (ModuleManager.INSTANCE == null) return;
         Map<String, Object> root = new LinkedHashMap<>();
         Map<String, Object> modulesOut = new LinkedHashMap<>();
         for (Module m : ModuleManager.INSTANCE.getAll()) {
