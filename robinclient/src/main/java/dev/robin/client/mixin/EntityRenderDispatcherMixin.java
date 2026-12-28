@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(EntityRenderDispatcher.class)
 public class EntityRenderDispatcherMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
-    private void robinclient$capRenderDistance(Entity entity, double x, double y, double z, float yaw, float tickDelta,
+    private void robinclient$capRenderDistance(Entity entity, double x, double y, double z, float tickDelta,
                                                 MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, CallbackInfo ci) {
         for (Module m : ModuleManager.INSTANCE.getAll()) {
             if (m instanceof EntityRenderDistanceModule erd && erd.isEnabled()) {
