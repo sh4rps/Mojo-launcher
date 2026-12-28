@@ -14,11 +14,13 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 1st Person Camera Render switch.
+ * 1st Person Camera Render switch, launcher level.
  *
- * The culling itself runs in the Rix Client Fabric mod (1.21.11). This bridge saves the switch
- * and writes config/rix_camera_render.properties into the active/selected instance so the mod
- * picks the change up live, also in the middle of a running game.
+ * The launcher bundles the culling hook in its own client bridge (aerix_client.jar, copied into
+ * every managed Fabric/Quilt instance automatically), so it works across Minecraft versions
+ * without downloading a version-specific mod. This bridge saves the switch and writes
+ * config/rix_camera_render.properties into the active/selected instance so the hook picks the
+ * change up live, also in the middle of a running game.
  */
 public final class RixCameraRender {
     public static final String PREF_KEY = "rix_camrender_enabled";
@@ -71,7 +73,7 @@ public final class RixCameraRender {
             if (!cfg.exists() && !cfg.mkdirs()) return;
             File out = new File(cfg, LIVE_FILE);
             try (Writer w = new OutputStreamWriter(new FileOutputStream(out), StandardCharsets.UTF_8)) {
-                w.write("# Rix 1st Person Camera Render (read live by Rix Client)\n");
+                w.write("# Rix 1st Person Camera Render (launcher camera hook)\n");
                 w.write("enabled=" + (enabled ? "true" : "false") + "\n");
                 w.write("time=" + System.currentTimeMillis() + "\n");
             }

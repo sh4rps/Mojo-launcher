@@ -7,9 +7,12 @@
   rendered; entities, block entities, particles and chunk sections fully behind the camera are
   skipped. Normal third-person (behind) view stays unchanged. As the camera moves or turns, the
   newly visible area renders and what is no longer visible is skipped.
-* The rendering culling lives in the Rix Client Fabric mod (1.21.11); this patch adds the
-  launcher bridge that saves the switch and writes config/rix_camera_render.properties into the
-  game directory so Rix Client applies it live (also while the game is running).
+* The culling is launcher level: it ships inside the launcher's own bundled client bridge
+  (aerix_client.jar, copied into every managed Fabric/Quilt instance at launch). The hook uses
+  Fabric intermediary names that are identical from Minecraft 1.16.5 to 1.21.11, so it works
+  across versions without a separate version-specific mod. This patch also adds the launcher
+  bridge that saves the switch and writes config/rix_camera_render.properties into the game
+  directory so the hook applies it live (also while the game is running).
 
 usage: camrender.py <aerix-source-dir>   (run after framegen.py)
 """
@@ -42,6 +45,36 @@ def sub1(p, old, new):
 # ---- 1. launcher bridge ----------------------------------------------------------------------
 shutil.copy(f'{here}/RixCameraRender.java', f'{java}/game/RixCameraRender.java')
 
+# ---- 1b. launcher-bundled, version-independent culling hook ----------------------------------
+# RixLauncher2 already ships aerix_client.jar (the Aerix Client Fabric bridge) inside the APK and
+# copies it into managed instances. Adding the camera hook there makes the switch a launcher
+# feature that works on every Fabric/Quilt version handled by the launcher, with no mod download.
+cm = f'{src}/aerix_client_mod'
+cam_src = f'{here}/camrender_src'
+cam_java = f'{cm}/src/main/java/aerix/client/mod/cam'
+cam_res = f'{cm}/src/main/resources'
+os.makedirs(cam_java, exist_ok=True)
+shutil.copy(f'{cam_src}/CamBridge.java', f'{cam_java}/CamBridge.java')
+shutil.copy(f'{cam_src}/FrustumCamMixin.java', f'{cam_java}/FrustumCamMixin.java')
+shutil.copy(f'{cam_src}/aerixcam.mixins.json', f'{cam_res}/aerixcam.mixins.json')
+
+# Register the mixin config in the bridge mod metadata.
+fmj = f'{cm}/src/main/resources/fabric.mod.json'
+sub1(fmj,
+     '  "depends": {\n    "fabricloader": ">=0.12.0"\n  }\n}',
+     '  "mixins": [\n    "aerixcam.mixins.json"\n  ],\n'
+     '  "depends": {\n    "fabricloader": ">=0.12.0"\n  }\n}')
+
+# Compile the mixin against Fabric's Mixin annotations (the runtime already ships them).
+sub1(f'{cm}/build.gradle',
+     'jar {\n    exclude \'net/fabricmc/**\'\n',
+     'dependencies {\n    compileOnly \'net.fabricmc:sponge-mixin:0.15.4+mixin.0.8.7\'\n}\n\n'
+     'jar {\n    exclude \'net/fabricmc/**\'\n')
+sub1(f'{src}/settings.gradle',
+     '        maven { url "https://jitpack.io" }\n',
+     '        maven { url "https://jitpack.io" }\n'
+     '        maven { url "https://maven.fabricmc.net/" }\n')
+
 # ---- 2. apply the saved switch when the game starts (before launchGame) -----------------------
 ga = f'{java}/game/GameActivity.java'
 sub1(ga,
@@ -49,6 +82,20 @@ sub1(ga,
      '        File gamedir = instance.getGameDirectory();\n'
      '        // 1st Person Camera Render: remember the active game dir and apply the saved switch.\n'
      '        try { net.kdt.pojavlaunch.game.RixCameraRender.applySaved(this, gamedir); } catch (Throwable ignored) { }\n')
+sub1(ga,
+     '        if (instance.isAerixClient) {\n'
+     '            net.kdt.pojavlaunch.aerix.client.AerixClientInstaller.syncLocalAssetsAtGameStart(this, instance);\n'
+     '        }\n',
+     '        if (instance.isAerixClient) {\n'
+     '            net.kdt.pojavlaunch.aerix.client.AerixClientInstaller.syncLocalAssetsAtGameStart(this, instance);\n'
+     '        }\n'
+     '        // 1st Person Camera Render: the launcher ships its own bridge mod into every\n'
+     '        // Fabric/Quilt instance, so the Renderer tab switch works without any mod download.\n'
+     '        try {\n'
+     '            if (net.kdt.pojavlaunch.aerix.client.AerixClientInstaller.isManagedInstance(instance)) {\n'
+     '                net.kdt.pojavlaunch.aerix.client.AerixClientModBridge.installIfNeeded(this, gamedir);\n'
+     '            }\n'
+     '        } catch (Throwable ignored) { }\n')
 
 # ---- 3. Renderer tab: state + switch card ----------------------------------------------------
 ss = f'{java}/aerix/ui/screens/SettingsScreen.kt'
@@ -69,7 +116,7 @@ sub1(ss,
      '                MiraiSwitchSettingsCard(\n'
      '                    position = CardPosition.Top,\n'
      '                    title = "1st Person Camera Render",\n'
-     '                    summary = "In first-person and front (2nd person) view, only what the camera can see is rendered; things behind or outside the view are not drawn, so the device has less to render. As the camera moves or turns, the newly visible area renders and hidden things are skipped. Normal third-person view stays unchanged. Works with Rix Client (Fabric 1.21.11). Applies at once, also in game.",\n'
+     '                    summary = "In first-person and front (2nd person) view, only what the camera can see is rendered; things behind or outside the view are not drawn, so the device has less to render. As the camera moves or turns, the newly visible area renders and hidden things are skipped. Normal third-person view stays unchanged. Built into the launcher and applied automatically to Fabric/Quilt instances (Minecraft 1.16.5 - 1.21.11). Applies at once, also in game.",\n'
      '                    checked = camRenderEnabled,\n'
      '                    onCheckedChange = { isOn ->\n'
      '                        camRenderEnabled = isOn\n'
@@ -175,5 +222,10 @@ wr(f'{main}/res/values/rix_camrender_strings.xml',
 assert '1st Person Camera Render' in rd(ss) and 'camRenderEnabled' in rd(ss)
 assert 'checkboxCamRender' in rd(q) and 'checkboxCamRender' in rd(layout)
 assert 'RixCameraRender' in rd(ga)
+assert 'AerixClientModBridge.installIfNeeded' in rd(ga)
 assert os.path.isfile(f'{java}/game/RixCameraRender.java')
-print('1st Person Camera Render added: Renderer tab switch, in-game Quick Settings switch, Rix Client live bridge')
+assert os.path.isfile(f'{cam_java}/CamBridge.java') and os.path.isfile(f'{cam_java}/FrustumCamMixin.java')
+assert 'aerixcam.mixins.json' in rd(fmj)
+assert 'sponge-mixin' in rd(f'{cm}/build.gradle')
+assert 'maven.fabricmc.net' in rd(f'{src}/settings.gradle')
+print('1st Person Camera Render added: Renderer tab switch, in-game Quick Settings switch, launcher-bundled version-independent culling bridge')
