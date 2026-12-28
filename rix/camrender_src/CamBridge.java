@@ -297,5 +297,6 @@ public final class CamBridge {
                 }
             }
         }
+        return null;
     }
 }
