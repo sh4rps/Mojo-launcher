@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Properties;
 
 /** Launcher-level 1st Person Camera Render engine. Ships as a Java agent (not a mod). */
@@ -28,8 +29,11 @@ public final class CamBridge {
     private static double fx, fy, fz;
     private static long activeCheckAt;
     private static boolean activeCached;
+    private static Object INSTR;
 
     private CamBridge() { }
+
+    public static void setInstrumentation(Object inst) { INSTR = inst; }
 
     private static ClassLoader cl(Object o) {
         if (o != null) {
@@ -88,28 +92,120 @@ public final class CamBridge {
                         getInstance = findMethod(cls, "getInstance");
                     } catch (Throwable ignored) { }
                 }
-                if (getInstance == null) return false;
-                Object client = invoke(getInstance, null);
-                if (client == null) return false;
-                Class<?> c = client.getClass();
-                Field optionsField = findField(c, "field_1690", "options");
-                Field rendererField = findField(c, "field_1773", "gameRenderer");
-                if (optionsField == null || rendererField == null) return false;
-                Object options = optionsField.get(client);
-                if (options == null) return false;
-                Method getPerspective = findMethod(options.getClass(), "method_31044", "getPerspective");
-                if (getPerspective == null) return false;
-                fOptions = optionsField;
-                fGameRenderer = rendererField;
-                fRunDir = findField(c, "field_1697", "runDirectory", "gameDirectory");
-                mGetPerspective = getPerspective;
-                mc = client;
-                ready = true;
-                return true;
-            } catch (Throwable ignored) {
-                return false;
-            }
+                if (getInstance != null) {
+                    Object client = invoke(getInstance, null);
+                    if (client != null && bindClient(client)) return true;
+                }
+            } catch (Throwable ignored) { }
+            tryObfuscated();
+            return ready;
         }
+    }
+
+    private static boolean bindClient(Object client) {
+        try {
+            Class<?> c = client.getClass();
+            Field optionsField = findField(c, "field_1690", "options");
+            Field rendererField = findField(c, "field_1773", "gameRenderer");
+            if (optionsField == null || rendererField == null) {
+                for (Field f : c.getDeclaredFields()) {
+                    if ((f.getModifiers() & Modifier.STATIC) != 0) continue;
+                    f.setAccessible(true);
+                    Class<?> t = f.getType();
+                    if (optionsField == null && hasPerspectiveType(t)) optionsField = f;
+                    if (rendererField == null && hasCameraType(t)) rendererField = f;
+                }
+            }
+            if (optionsField == null || rendererField == null) return false;
+            Object options = optionsField.get(client);
+            if (options == null) return false;
+            Method getPerspective = findPerspectiveMethod(options.getClass());
+            if (getPerspective == null) return false;
+            fOptions = optionsField;
+            fGameRenderer = rendererField;
+            fRunDir = findField(c, "field_1697", "runDirectory", "gameDirectory");
+            if (fRunDir == null) {
+                for (Field f : c.getDeclaredFields()) {
+                    if ((f.getModifiers() & Modifier.STATIC) != 0) continue;
+                    if (f.getType() == File.class) { f.setAccessible(true); fRunDir = f; break; }
+                }
+            }
+            mGetPerspective = getPerspective;
+            mc = client;
+            ready = true;
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void tryObfuscated() {
+        if (INSTR == null) return;
+        try {
+            Object[] loaded = null;
+            try {
+                Method m = INSTR.getClass().getMethod("getAllLoadedClasses");
+                loaded = (Object[]) m.invoke(INSTR);
+            } catch (Throwable ignored) { }
+            if (loaded == null) return;
+            for (Object o : loaded) {
+                if (!(o instanceof Class)) continue;
+                Class<?> cls = (Class<?>) o;
+                Method getInstance = null;
+                Field instanceField = null;
+                for (Method m : cls.getDeclaredMethods()) {
+                    if (m.getParameterTypes().length == 0 && m.getReturnType() == cls
+                            && (m.getModifiers() & Modifier.STATIC) != 0) {
+                        m.setAccessible(true); getInstance = m; break;
+                    }
+                }
+                if (getInstance == null) {
+                    for (Field f : cls.getDeclaredFields()) {
+                        if (f.getType() == cls && (f.getModifiers() & Modifier.STATIC) != 0) {
+                            f.setAccessible(true); instanceField = f; break;
+                        }
+                    }
+                }
+                if (getInstance == null && instanceField == null) continue;
+                Object client = null;
+                try {
+                    if (getInstance != null) client = getInstance.invoke(null);
+                    else client = instanceField.get(null);
+                } catch (Throwable ignored) { }
+                if (client == null) continue;
+                if (bindClient(client)) return;
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private static boolean hasPerspectiveType(Class<?> t) {
+        return findPerspectiveMethod(t) != null || hasMethod(t, "getPerspective", "method_31044");
+    }
+    private static boolean hasCameraType(Class<?> t) {
+        return hasMethod(t, "getCamera", "method_19418");
+    }
+    private static boolean hasMethod(Class<?> t, String... names) {
+        for (Method m : t.getDeclaredMethods()) {
+            if (m.getParameterTypes().length != 0) continue;
+            for (String n : names) if (m.getName().equals(n)) return true;
+        }
+        return false;
+    }
+    private static Method findPerspectiveMethod(Class<?> cls) {
+        for (Method m : cls.getDeclaredMethods()) {
+            if (m.getParameterTypes().length != 0) continue;
+            m.setAccessible(true);
+            Class<?> rt = m.getReturnType();
+            if (rt == null || rt.isPrimitive()) continue;
+            boolean ok = false;
+            for (Method m2 : rt.getDeclaredMethods()) {
+                String name = m2.getName();
+                if (name.equals("isFirstPerson") || name.equals("isFrontView")
+                        || name.equals("method_31034") || name.equals("method_31035")) { ok = true; break; }
+            }
+            if (ok) return m;
+        }
+        return null;
     }
 
     private static boolean isActive(Object ref) {
@@ -219,7 +315,6 @@ public final class CamBridge {
             Field y = findField(c, "field_20996", "y");
             Field z = findField(c, "field_20997", "z");
             if (x == null || y == null || z == null) {
-                // Obfuscated fallback: first three double fields.
                 java.lang.reflect.Field[] ds = new java.lang.reflect.Field[3];
                 int n = 0;
                 for (java.lang.reflect.Field f : c.getDeclaredFields()) {
@@ -247,7 +342,6 @@ public final class CamBridge {
             Field maxY = findField(c, "field_1325", "maxY");
             Field maxZ = findField(c, "field_1324", "maxZ");
             if (minX == null || minY == null || minZ == null || maxX == null || maxY == null || maxZ == null) {
-                // Obfuscated fallback: six double fields in declaration order.
                 java.lang.reflect.Field[] ds = new java.lang.reflect.Field[6];
                 int n = 0;
                 for (java.lang.reflect.Field f : c.getDeclaredFields()) {
@@ -293,7 +387,6 @@ public final class CamBridge {
                     m.setAccessible(true);
                     return m;
                 } catch (NoSuchMethodException ignored) { }
-                }
             }
         }
         return null;
