@@ -54,7 +54,7 @@ cam_src = f'{here}/camrender_src'
 cam_java = f'{cm}/src/main/java/aerix/client/mod/cam'
 cam_res = f'{cm}/src/main/resources'
 os.makedirs(cam_java, exist_ok=True)
-shutil.copy(f'{cam_src}/CamBridge.java', f'{cam_java}/CamBridge.java')
+shutil.copy(f'{cam_src}/CamBridge.java', f'{cm}/src/main/java/aerix/client/mod/CamBridge.java')
 shutil.copy(f'{cam_src}/FrustumCamMixin.java', f'{cam_java}/FrustumCamMixin.java')
 shutil.copy(f'{cam_src}/aerixcam.mixins.json', f'{cam_res}/aerixcam.mixins.json')
 
@@ -224,7 +224,7 @@ assert 'checkboxCamRender' in rd(q) and 'checkboxCamRender' in rd(layout)
 assert 'RixCameraRender' in rd(ga)
 assert 'AerixClientModBridge.installIfNeeded' in rd(ga)
 assert os.path.isfile(f'{java}/game/RixCameraRender.java')
-assert os.path.isfile(f'{cam_java}/CamBridge.java') and os.path.isfile(f'{cam_java}/FrustumCamMixin.java')
+assert os.path.isfile(f'{cm}/src/main/java/aerix/client/mod/CamBridge.java') and os.path.isfile(f'{cam_java}/FrustumCamMixin.java')
 assert 'aerixcam.mixins.json' in rd(fmj)
 assert 'sponge-mixin' in rd(f'{cm}/build.gradle')
 assert 'maven.fabricmc.net' in rd(f'{src}/settings.gradle')

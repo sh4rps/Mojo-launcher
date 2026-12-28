@@ -1,4 +1,4 @@
-package aerix.client.mod.cam;
+package aerix.client.mod;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -297,6 +297,5 @@ public final class CamBridge {
                 }
             }
         }
-        return null;
     }
 }
