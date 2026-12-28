@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "robinclient",
+  "version": "${version}",
+  "name": "Robin Client",
+  "description": "A fully customizable PvP + FPS + custom HUD client for Minecraft 1.21.4 (Fabric). Click GUI, HUD editor, crosshair editor, theme editor, per-module keybinds and configs.",
+  "authors": ["Robin"],
+  "contact": {},
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.robin.client.RobinClientClient"]
+  },
+  "mixins": ["robinclient.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

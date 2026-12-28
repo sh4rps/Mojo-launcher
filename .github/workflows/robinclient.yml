@@ -1,0 +1,38 @@
+name: Robin Client build
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish a GitHub release'
+        default: 'true'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.2.0' }
+      - name: Build
+        working-directory: robinclient
+        run: |
+          chmod +x scripts/resolve-versions.sh
+          ./scripts/resolve-versions.sh 1.21.4
+          cat gradle.properties
+          gradle --no-daemon build
+          ls -la build/libs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robinclient-jar
+          path: robinclient/build/libs/*.jar
+      - name: Release
+        if: ${{ github.event.inputs.release == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          JAR=$(ls robinclient/build/libs/robinclient-*.jar | grep -v sources | head -1)
+          gh release delete robinclient-v1.0.0 --cleanup-tag --yes || true
+          gh release create robinclient-v1.0.0 "$JAR" --title "Robin Client 1.0.0 (Fabric 1.21.4)" --notes "Robin Client - a PvP + FPS + custom HUD Fabric client for Minecraft 1.21.4. Click GUI (RightShift to open), HUD editor (drag elements), crosshair editor, theme editor, per-module keybinds, unlimited saved config profiles. No automated/unfair PvP features (no killaura/reach/x-ray) - see in-game module descriptions for a few modules whose render-hook is scoped for a follow-up build."
