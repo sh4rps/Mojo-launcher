@@ -1292,6 +1292,460 @@ fun AerixSkinPreview3D(''')
         if (!webglPainted || webglFailed) {''')
     print('particle spark overlay wired into AerixSkinPreview3D')
 
+    # ---- Home screen: reshape the Clean-skin stage into a top-tab-bar + corner-docked play panel
+    # layout (closer to a cabinet MC client's home screen) instead of the full-width stacked column.
+    # Navigation (LauncherSection/AerixNav) and every action are untouched - only HomeScreen.kt's own
+    # layout changes, so nothing else in the shell is at risk if a Yarn-style guess here is wrong
+    # (there isn't one: this is plain Compose layout, no mixins/reflection).
+    home_kt = f'{main}/java/net/kdt/pojavlaunch/aerix/ui/screens/HomeScreen.kt'
+    sub1(home_kt,
+         'import androidx.compose.foundation.layout.width\nimport androidx.compose.foundation.lazy.LazyColumn',
+         'import androidx.compose.foundation.layout.width\nimport androidx.compose.foundation.layout.widthIn\nimport androidx.compose.foundation.lazy.LazyColumn')
+    sub1(home_kt,
+         '''    } else {
+        HomeCharacterStage(
+            selected = selected,
+            actions = actions,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = AerixSpacing.mdPlus, end = AerixSpacing.xs, top = AerixSpacing.smPlus, bottom = AerixSpacing.smPlus)
+        )
+    }
+}''',
+         '''    } else {
+        HomeCharacterStage(
+            selected = selected,
+            actions = actions,
+            navigate = navigate,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = AerixSpacing.mdPlus, end = AerixSpacing.xs, top = AerixSpacing.smPlus, bottom = AerixSpacing.smPlus)
+        )
+    }
+}''')
+    sub1(home_kt,
+         '''@Composable
+private fun HomeCharacterStage(
+    selected: AerixInstance?,
+    actions: HomeActions,
+    modifier: Modifier = Modifier
+) {
+    val account = PojavAccountBridge.current
+    val accent = AerixThemeManager.currentAccent()
+    val vanilla = stringResource(R.string.aerix_home_vanilla)
+    var dollAzimuth by remember(account?.username) { mutableFloatStateOf(28f) }
+    val flingScope = rememberCoroutineScope()
+    val velocityTracker = remember(account?.username) { VelocityTracker() }
+    var flingJob by remember(account?.username) { mutableStateOf<Job?>(null) }
+    val versionLabel = remember(selected, vanilla) {
+        selected?.let { instanceVersionLabel(it.versionId, vanilla) } ?: "Choose a Minecraft instance"
+    }
+    // Premium UI is the older, heavier skin - wide glass stage, pill buttons, generous padding.
+    // Clean UI is the newer flat one: the same controls, tighter rows, smaller stage. Reading the
+    // preference as Compose state is what makes the switch take effect on the spot.
+    val clean = AerixPreferences.uiStyle == AerixLauncherUiStyle.CLEAN
+    val stageGap by animateDpAsState(if (clean) AerixSpacing.xs else AerixSpacing.sm, label = "stageGap")
+    val stagePadding by animateDpAsState(if (clean) AerixSpacing.xs else AerixSpacing.smPlus, label = "stagePadding")
+    val buttonHeight by animateDpAsState(if (clean) 40.dp else 46.dp, label = "playHeight")
+    val buttonRadius by animateDpAsState(if (clean) 14.dp else 999.dp, label = "playRadius")
+    val panelAlpha by animateFloatAsState(if (clean) 0.55f else 0.8f, label = "panelAlpha")
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(stageGap)
+    ) {
+        AerixUiStyleSwitch(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = stagePadding, vertical = AerixSpacing.xxs)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = stagePadding, vertical = AerixSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(if (clean) "CHARACTER" else "YOUR CHARACTER", color = AerixSurface.textSecondary,
+                    fontSize = if (clean) 9.sp else 10.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
+                Text(account?.username ?: "Rix", color = AerixSurface.textPrimary,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            Surface(
+                onClick = actions.accounts,
+                shape = RoundedCornerShape(999.dp),
+                color = if (account == null) accent.copy(alpha = 0.16f) else AerixSurface.panel.copy(alpha = 0.8f),
+                border = BorderStroke(AerixSpacing.hairline, if (account == null) accent.copy(alpha = 0.7f) else AerixSurface.borderSoft)
+            ) {
+                Text(
+                    if (account == null) "ADD MINECRAFT ACCOUNT" else "DRAG TO ROTATE",
+                    color = if (account == null) accent else AerixSurface.textSecondary,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = AerixSpacing.smPlus)
+                .clipToBounds()
+                .let { if (AerixSolidTheme.isSolid()) it else it.drawWithCache {
+                    val glow = Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.18f), Color.Transparent),
+                        center = Offset(size.width * 0.5f, size.height * 0.58f),
+                        radius = size.minDimension * 0.54f
+                    )
+                    onDrawBehind { drawRect(glow) }
+                } }
+                .pointerInput(account?.username) {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            flingJob?.cancel()
+                            flingJob = null
+                            velocityTracker.resetTracking()
+                        },
+                        onDragEnd = {
+                            val releaseVelocity = -velocityTracker.calculateVelocity().x * DOLL_DRAG_DEG_PER_PX
+                            flingJob?.cancel()
+                            if (abs(releaseVelocity) < DOLL_FLING_MIN_VELOCITY) {
+                                flingJob = null
+                                return@detectHorizontalDragGestures
+                            }
+                            flingJob = flingScope.launch {
+                                var velocity = releaseVelocity
+                                var lastFrame = withFrameNanos { it }
+                                while (abs(velocity) > DOLL_FLING_STOP_VELOCITY) {
+                                    ensureActive()
+                                    val now = withFrameNanos { it }
+                                    val dt = ((now - lastFrame) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                                    lastFrame = now
+                                    dollAzimuth = (dollAzimuth + velocity * dt).mod(360f)
+                                    velocity *= exp(-DOLL_FLING_FRICTION * dt)
+                                }
+                                flingJob = null
+                            }
+                        },
+                        onDragCancel = { flingJob?.cancel(); flingJob = null },
+                        onHorizontalDrag = { change, dragAmount ->
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            dollAzimuth = (dollAzimuth - dragAmount * DOLL_DRAG_DEG_PER_PX).mod(360f)
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            AerixSkinPreview3D(
+                account = account,
+                azimuth = dollAzimuth.roundToInt(),
+                interactionEnabled = false,
+                useClientCape = true,
+                showOfficialCape = true,
+                animationName = "NewIdle",
+                cameraDistance = 48,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = stagePadding),
+            shape = RoundedCornerShape(AerixRadii.cardSmall),
+            color = AerixSurface.panel.copy(alpha = panelAlpha),
+            border = BorderStroke(AerixSpacing.hairline, AerixSurface.borderSoft),
+            onClick = actions.instanceSelector
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = AerixSpacing.smPlus, vertical = AerixSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(painterResource(R.drawable.aerix_ic_videogame_asset_outlined), contentDescription = null,
+                    tint = accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(AerixSpacing.xs))
+                Text(selected?.name ?: "Select instance", color = AerixSurface.textPrimary,
+                    fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(AerixSpacing.xs))
+                Text(versionLabel, color = accent, fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = stagePadding).height(buttonHeight)
+                .guideAnchor(AerixGuideState.PLAY),
+            shape = RoundedCornerShape(buttonRadius),
+            color = accent,
+            contentColor = AerixSurface.onAccent,
+            onClick = if (selected != null) actions.play else actions.instanceSelector
+        ) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center) {
+                Text("PLAY", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold,
+                    color = AerixSurface.onAccent)
+                Spacer(Modifier.width(AerixSpacing.xs))
+                Icon(painterResource(R.drawable.aerix_ic_play_arrow_filled), contentDescription = "Play",
+                    tint = AerixSurface.onAccent, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}''',
+         '''@Composable
+private fun HomeCharacterStage(
+    selected: AerixInstance?,
+    actions: HomeActions,
+    navigate: (LauncherSection) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val account = PojavAccountBridge.current
+    val accent = AerixThemeManager.currentAccent()
+    val vanilla = stringResource(R.string.aerix_home_vanilla)
+    var dollAzimuth by remember(account?.username) { mutableFloatStateOf(28f) }
+    val flingScope = rememberCoroutineScope()
+    val velocityTracker = remember(account?.username) { VelocityTracker() }
+    var flingJob by remember(account?.username) { mutableStateOf<Job?>(null) }
+    val versionLabel = remember(selected, vanilla) {
+        selected?.let { instanceVersionLabel(it.versionId, vanilla) } ?: "Choose a Minecraft instance"
+    }
+    // Premium UI is the older, heavier skin - wide glass stage, pill buttons, generous padding.
+    // Clean UI is the newer flat one: the same controls, tighter rows, smaller stage. Reading the
+    // preference as Compose state is what makes the switch take effect on the spot.
+    val clean = AerixPreferences.uiStyle == AerixLauncherUiStyle.CLEAN
+    val stagePadding by animateDpAsState(if (clean) AerixSpacing.xs else AerixSpacing.smPlus, label = "stagePadding")
+    val buttonHeight by animateDpAsState(if (clean) 40.dp else 46.dp, label = "playHeight")
+    val buttonRadius by animateDpAsState(if (clean) 14.dp else 999.dp, label = "playRadius")
+    val panelAlpha by animateFloatAsState(if (clean) 0.62f else 0.85f, label = "panelAlpha")
+    var multiplayerTab by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        // Full-bleed 360 degree character, drawn first so every overlay below sits on top of it.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .let { if (AerixSolidTheme.isSolid()) it else it.drawWithCache {
+                    val glow = Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.18f), Color.Transparent),
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = size.minDimension * 0.58f
+                    )
+                    onDrawBehind { drawRect(glow) }
+                } }
+                .pointerInput(account?.username) {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            flingJob?.cancel()
+                            flingJob = null
+                            velocityTracker.resetTracking()
+                        },
+                        onDragEnd = {
+                            val releaseVelocity = -velocityTracker.calculateVelocity().x * DOLL_DRAG_DEG_PER_PX
+                            flingJob?.cancel()
+                            if (abs(releaseVelocity) < DOLL_FLING_MIN_VELOCITY) {
+                                flingJob = null
+                                return@detectHorizontalDragGestures
+                            }
+                            flingJob = flingScope.launch {
+                                var velocity = releaseVelocity
+                                var lastFrame = withFrameNanos { it }
+                                while (abs(velocity) > DOLL_FLING_STOP_VELOCITY) {
+                                    ensureActive()
+                                    val now = withFrameNanos { it }
+                                    val dt = ((now - lastFrame) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                                    lastFrame = now
+                                    dollAzimuth = (dollAzimuth + velocity * dt).mod(360f)
+                                    velocity *= exp(-DOLL_FLING_FRICTION * dt)
+                                }
+                                flingJob = null
+                            }
+                        },
+                        onDragCancel = { flingJob?.cancel(); flingJob = null },
+                        onHorizontalDrag = { change, dragAmount ->
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            dollAzimuth = (dollAzimuth - dragAmount * DOLL_DRAG_DEG_PER_PX).mod(360f)
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            AerixSkinPreview3D(
+                account = account,
+                azimuth = dollAzimuth.roundToInt(),
+                interactionEnabled = false,
+                useClientCape = true,
+                showOfficialCape = true,
+                animationName = "NewIdle",
+                cameraDistance = 48,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 64.dp)
+            )
+        }
+
+        // Top: the uiStyle switch, then a row of destination tabs styled like a cabinet client's
+        // top bar (Play / Mods / Looks / Chat / Stats / Settings / Store), scrollable on narrow phones.
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = stagePadding, vertical = AerixSpacing.xxs),
+            verticalArrangement = Arrangement.spacedBy(AerixSpacing.xxs)
+        ) {
+            AerixUiStyleSwitch(modifier = Modifier.fillMaxWidth())
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AerixSpacing.xs)
+            ) {
+                HomeTopTab("PLAY", R.drawable.aerix_ic_play_arrow_filled, selected = true, accent = accent, onClick = {})
+                HomeTopTab("MODS", R.drawable.aerix_ic_extension_outlined, selected = false, accent = accent, onClick = actions.library)
+                HomeTopTab("LOOKS", R.drawable.aerix_ic_style_outlined, selected = false, accent = accent, onClick = actions.accounts)
+                HomeTopTab("CHAT", R.drawable.aerix_ic_chat, selected = false, accent = accent, onClick = actions.socials)
+                HomeTopTab("STATS", R.drawable.aerix_ic_dashboard_outlined, selected = false, accent = accent, onClick = actions.quickTools)
+                HomeTopTab("SETTINGS", R.drawable.aerix_ic_settings_filled, selected = false, accent = accent, onClick = { navigate(LauncherSection.SETTINGS) })
+                HomeTopTab("STORE", R.drawable.aerix_ic_public, selected = false, accent = accent, onClick = actions.explore)
+            }
+        }
+
+        // Bottom-left: Friends / Discover, the social shortcuts the reference client keeps outside
+        // the main tab row.
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = stagePadding, bottom = stagePadding),
+            horizontalArrangement = Arrangement.spacedBy(AerixSpacing.xs)
+        ) {
+            HomeCornerChip("Friends", R.drawable.aerix_ic_group_outlined, onClick = actions.socials)
+            HomeCornerChip("Discover", R.drawable.aerix_ic_search, onClick = actions.explore)
+        }
+
+        // Bottom-right: Singleplayer/Multiplayer switch, the active world and PLAY, docked in the
+        // corner instead of the full-width bar the Clean skin used before.
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = stagePadding, bottom = stagePadding)
+                .widthIn(max = 230.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AerixSpacing.xs)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = AerixSurface.canvas.copy(alpha = panelAlpha),
+                border = BorderStroke(AerixSpacing.hairline, AerixSurface.borderSoft)
+            ) {
+                Row(modifier = Modifier.padding(2.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (!multiplayerTab) accent else Color.Transparent,
+                        onClick = { multiplayerTab = false }
+                    ) {
+                        Text("Singleplayer", fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                            color = if (!multiplayerTab) AerixSurface.onAccent else AerixSurface.textSecondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (multiplayerTab) accent else Color.Transparent,
+                        onClick = {
+                            multiplayerTab = true
+                            navigate(LauncherSection.SERVERS)
+                        }
+                    ) {
+                        Text("Multiplayer", fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                            color = if (multiplayerTab) AerixSurface.onAccent else AerixSurface.textSecondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(AerixRadii.cardSmall),
+                color = AerixSurface.panel.copy(alpha = panelAlpha),
+                border = BorderStroke(AerixSpacing.hairline, AerixSurface.borderSoft),
+                onClick = actions.instanceSelector
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = AerixSpacing.smPlus, vertical = AerixSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(painterResource(R.drawable.aerix_ic_videogame_asset_outlined), contentDescription = null,
+                        tint = accent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(AerixSpacing.xs))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(selected?.name ?: "Select instance", color = AerixSurface.textPrimary,
+                            fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(versionLabel, color = accent, fontWeight = FontWeight.SemiBold,
+                            fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth().height(buttonHeight)
+                    .guideAnchor(AerixGuideState.PLAY),
+                shape = RoundedCornerShape(buttonRadius),
+                color = accent,
+                contentColor = AerixSurface.onAccent,
+                onClick = if (selected != null) actions.play else actions.instanceSelector
+            ) {
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center) {
+                    Text("PLAY", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold,
+                        color = AerixSurface.onAccent)
+                    Spacer(Modifier.width(AerixSpacing.xs))
+                    Icon(painterResource(R.drawable.aerix_ic_play_arrow_filled), contentDescription = "Play",
+                        tint = AerixSurface.onAccent, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTopTab(label: String, iconRes: Int, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) accent.copy(alpha = 0.22f) else AerixSurface.panel.copy(alpha = 0.55f),
+        border = BorderStroke(AerixSpacing.hairline, if (selected) accent.copy(alpha = 0.7f) else AerixSurface.borderSoft),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(painterResource(iconRes), contentDescription = label,
+                tint = if (selected) accent else AerixSurface.textSecondary, modifier = Modifier.size(13.dp))
+            Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                color = if (selected) accent else AerixSurface.textSecondary, letterSpacing = 0.6.sp)
+        }
+    }
+}
+
+@Composable
+private fun HomeCornerChip(label: String, iconRes: Int, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = AerixSurface.canvas.copy(alpha = 0.55f),
+        border = BorderStroke(AerixSpacing.hairline, AerixSurface.borderSoft),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(painterResource(iconRes), contentDescription = label,
+                tint = AerixSurface.textSecondary, modifier = Modifier.size(13.dp))
+            Text(label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AerixSurface.textSecondary)
+        }
+    }
+}''')
+    print('home screen reshaped into top tab bar + corner play panel')
+
     # ---- remove the "Performance" settings tab and the in-game "Booster" quick setting ----
     # Both drive big-core-affinity pinning, forced display-mode/refresh-rate switches and other
     # low-level tweaks (GameManager game-mode, sustained-performance window flag, native CPU affinity
