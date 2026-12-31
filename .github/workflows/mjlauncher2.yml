@@ -50,12 +50,24 @@ jobs:
       - name: Rebrand as RixLauncher
         env: { GITHUB_RUN_NUMBER: "${{ github.run_number }}" }
         run: |
-          if ! MJLAUNCHER2=1 python3 rix/rebrand.py src rix > /tmp/rebrand.log 2>&1; then
-            echo '### Rebrand failed' >> $GITHUB_STEP_SUMMARY
-            tail -50 /tmp/rebrand.log >> $GITHUB_STEP_SUMMARY
-            exit 1
+          set +e
+          MJLAUNCHER2=1 python3 rix/rebrand.py src rix > /tmp/rebrand.log 2>&1
+          echo $? > /tmp/rebrand.exit
+          tail -30 /tmp/rebrand.log
+      - name: Rebrand result check
+        run: |
+          if [ "$(cat /tmp/rebrand.exit)" != "0" ]; then
+            echo 'REBRAND FAILED'; cat /tmp/rebrand.log; exit 1
           fi
-          tail -8 /tmp/rebrand.log >> $GITHUB_STEP_SUMMARY
+      - name: Commit rebrand log on failure
+        if: failure()
+        run: |
+          git config user.email 'ci@example.com'
+          git config user.name 'ci'
+          cp /tmp/rebrand.log rebrand_error.log
+          git add rebrand_error.log
+          git commit -m 'rebrand error log' || true
+          git push origin HEAD:main || true
       - name: Provide FBA (whaltermc90) native library
         run: python3 rix/imgui_whaltermc_fix.py src
       - name: Fix LTW renderer context
