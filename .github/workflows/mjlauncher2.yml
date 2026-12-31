@@ -64,7 +64,9 @@ jobs:
       - name: FastClient-style home + static lighting
         run: python3 rix/fastclient_ui.py src rix
       - name: Forced 100 FPS+, Motion Blur + recording fix
-        run: python3 rix/perf_motion.py src rix
+        run: |
+          python3 rix/perf_motion.py src rix
+          sed -i 's/putBoolean(AerixPerfTuner.PREF_GC_MODE, "pause")/putString(AerixPerfTuner.PREF_GC_MODE, "pause")/' src/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/game/RixFpsBoost.kt
       - name: Build camera culling engine (Java agent)
         run: |
           set -e
