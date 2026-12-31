@@ -41,11 +41,12 @@ jobs:
       - name: Check the wallpaper clip
         continue-on-error: true
         run: |
-          # The wallpaper clip + poster are a user-supplied GIF, pre-encoded and committed straight
-          # into the repo (no more per-build YouTube download / bot-check risk). Just confirm they're
-          # present; if someone deletes them, rebrand.py's has_clip check falls back to the stock default.
           mkdir -p rix/res/raw rix/res/drawable-nodpi
           ls -la rix/res/raw/aerix_clip_rix_wallpaper.mp4 rix/res/drawable-nodpi/aerix_clip_poster_rix_wallpaper.jpg
+      - name: Generate orange launcher icon
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 rix/make_icon.py rix/res rix
       - name: Rebrand as RixLauncher
         env: { GITHUB_RUN_NUMBER: "${{ github.run_number }}" }
         run: MJLAUNCHER2=1 python3 rix/rebrand.py src rix
@@ -66,7 +67,7 @@ jobs:
       - name: Forced 100 FPS+, Motion Blur + recording fix
         run: |
           python3 rix/perf_motion.py src rix
-          sed -i 's/putBoolean(AerixPerfTuner.PREF_GC_MODE, "pause")/putString(AerixPerfTuner.PREF_GC_MODE, "pause")/' src/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/game/RixFpsBoost.kt
+          python3 rix/final_polish.py src rix
       - name: Build camera culling engine (Java agent)
         run: |
           set -e
@@ -87,7 +88,7 @@ jobs:
           CURSEFORGE_API_KEY: ''
         run: |
           if ! gradle :app_pojavlauncher:assembleNoruntimeRelease > /tmp/g.log 2>&1; then
-            grep -E "^e: |error:|What went wrong|FAILURE|Execution failed|Caused by|Could not (find|resolve)|undefined reference|not found" /tmp/g.log | grep -v "> Task" | head -25 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done
+            grep -E "^e: |error: |What went wrong|FAILURE|Could not|not found|Resource" /tmp/g.log | head -30 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done
             tail -60 /tmp/g.log; exit 1
           fi
           ls -la app_pojavlauncher/build/outputs/apk/noruntime/release/
@@ -98,4 +99,4 @@ jobs:
           APK=$(ls src/app_pojavlauncher/build/outputs/apk/noruntime/release/*.apk | head -1)
           cp "$APK" RixLauncher2.apk; ls -l RixLauncher2.apk
           gh release delete mjlauncher2 -y --cleanup-tag || true
-          gh release create mjlauncher2 RixLauncher2.apk --title "RixLauncher2" --notes "rix-version: 2.5.${{ github.run_number }}. RixLauncher2: a rebranded build of Aerix Launcher (LGPL-3.0, source: https://github.com/entitybrian69-bit/Aerix-launcher), own package id so it installs as an update over the previous MjLauncher2/RixLauncher2 build rather than conflicting with it, and never merges with the separate RixLauncher build. FastClient-style desktop window home: labeled left sidebar (Play, Profiles, Explore, Chat, Looks, Servers, Store, Settings), centre character stage with profile name, Play button and quick tools, right column with Friends, Servers and Latest News. Static electric blue glow (no lightning lines, no animation) keeps the same style and takes its colour from the current wallpaper accent, your own looping video wallpaper. The same FastClient window frame (top bar, labelled sidebar, right column) wraps every section. In-game Quick Settings adds a Forced 100 FPS+ switch (unlocks the FPS cap, VSync off, big-core pinning, low-pause GC, performance game mode, fastest display refresh, warm shaders) and a built-in Motion Blur switch with a Blur strength slider below it. Screen recording now defaults to clean game-surface capture without the laggy VirtualDisplay mirror. No data collection: the remote social/account backend, presence sharing and cloud account login are removed and disabled, so your data stays on your device.  arm64 only, English+Hindi only, game folder games/RixLauncher in internal storage (needs All files access). Runtimes download on demand. DLSS 5 Frame Generation (2x motion-tracked in-between frames, clean half-float flow, adaptive so high-FPS games are not slowed down) and 1st Person Camera Render (in first-person and front/2nd-person view only camera-visible things render; hidden/behind-camera stuff is skipped; normal third-person unchanged; built into the launcher as a camera engine (Java agent) applied automatically to every instance - Fabric, Quilt, Forge, vanilla - on Minecraft 1.16.5 and newer, no separate mod download) are in the Renderer tab and in the in-game Quick Settings. Untested on device. Not affiliated with the Aerix Launcher author."
+          gh release create mjlauncher2 RixLauncher2.apk --title "RixLauncher2" --notes "rix-version: 2.5.${{ github.run_number }}. RixLauncher2: a rebranded build of Aerix Launcher (LGPL-3.0, source: https://github.com/entitybrian69-bit/Aerix-launcher), own package id so it installs as an update over the previous MjLauncher2/RixLauncher2 build rather than conflicting with it, and never merges with the separate RixLauncher build. FastClient-style desktop window home: labeled left sidebar (Play, Profiles, Explore, Chat, Looks, Servers, Store, Settings), centre character stage with profile name, Play button and quick tools, right column with Friends, Servers and Latest News. Static orange glow (no lightning lines, no animation) keeps the same style and takes its colour from the current wallpaper accent, your own looping video wallpaper. The same FastClient window frame (top bar, labelled sidebar, right column) wraps every section. In-game Quick Settings adds a Forced 100 FPS+ switch (unlocks the FPS cap, VSync off, big-core pinning, low-pause GC, performance game mode, fastest display refresh, warm shaders) and a built-in Motion Blur switch with a Blur strength slider below it. Screen recording now defaults to clean game-surface capture without the laggy VirtualDisplay mirror. No data collection: the remote social/account backend, presence sharing and cloud account login are removed and disabled, so your data stays on your device.  arm64 only, English+Hindi only, game folder games/RixLauncher in internal storage (needs All files access). Runtimes download on demand. DLSS 5 Frame Generation (2x motion-tracked in-between frames, clean half-float flow, adaptive so high-FPS games are not slowed down) and 1st Person Camera Render (in first-person and front/2nd-person view only camera-visible things render; hidden/behind-camera stuff is skipped; normal third-person unchanged; built into the launcher as a camera engine (Java agent) applied automatically to every instance - Fabric, Quilt, Forge, vanilla - on Minecraft 1.16.5 and newer, no separate mod download) are in the Renderer tab and in the in-game Quick Settings. Untested on device. Not affiliated with the Aerix Launcher author."
