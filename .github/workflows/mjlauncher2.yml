@@ -85,7 +85,7 @@ jobs:
           CURSEFORGE_API_KEY: ''
         run: |
           if ! gradle :app_pojavlauncher:assembleNoruntimeRelease > /tmp/g.log 2>&1; then
-            grep -E "^e: |error: |What went wrong|FAILURE|Could not|not found|Resource" /tmp/g.log | head -30 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done
+            grep -E "^e: |error:|What went wrong|FAILURE|Execution failed|Caused by|Could not (find|resolve)|undefined reference|not found" /tmp/g.log | grep -v "> Task" | head -25 | cut -c1-300 | while IFS= read -r l; do echo "::error title=build::$l"; done
             tail -60 /tmp/g.log; exit 1
           fi
           ls -la app_pojavlauncher/build/outputs/apk/noruntime/release/
