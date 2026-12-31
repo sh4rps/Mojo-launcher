@@ -49,7 +49,13 @@ jobs:
           python3 rix/make_icon.py rix/res rix
       - name: Rebrand as RixLauncher
         env: { GITHUB_RUN_NUMBER: "${{ github.run_number }}" }
-        run: MJLAUNCHER2=1 python3 rix/rebrand.py src rix
+        run: |
+          if ! MJLAUNCHER2=1 python3 rix/rebrand.py src rix > /tmp/rebrand.log 2>&1; then
+            echo '### Rebrand failed' >> $GITHUB_STEP_SUMMARY
+            tail -50 /tmp/rebrand.log >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+          tail -8 /tmp/rebrand.log >> $GITHUB_STEP_SUMMARY
       - name: Provide FBA (whaltermc90) native library
         run: python3 rix/imgui_whaltermc_fix.py src
       - name: Fix LTW renderer context
