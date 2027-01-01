@@ -90,10 +90,27 @@ jobs:
         run: |
           set -e
           mkdir -p /tmp/ce/out
-          curl -fsSL -o /tmp/asm.jar https://repo1.maven.org/maven2/org/ow2/asm/asm/9.7/asm-9.7.jar
+          curl -fsSL -o /tmp/asm.jar https://repo1.maven.org/maven2/org/ow2/asm/asm/9.11.1/asm-9.11.1.jar
           find rix/camera_engine_src -name '*.java' -print0 | xargs -0 javac --release 8 -cp /tmp/asm.jar -d /tmp/ce/out
           (cd /tmp/ce/out && unzip -o -q /tmp/asm.jar 'org/objectweb/asm/**')
-          (cd /tmp/ce/out && jar cfm /tmp/rix_camera_engine.jar "$GITHUB_WORKSPACE/rix/camera_engine_src/MANIFEST.MF" aerix org)
+          mkdir -p /tmp/ce/out/aerix/engine
+          mv /tmp/ce/out/org/objectweb/asm /tmp/ce/out/aerix/engine/asmx
+          rm -rf /tmp/ce/out/org
+          python3 - <<'PY'
+          import os
+          root = '/tmp/ce/out'
+          old = b'org/objectweb/asm'
+          new = b'aerix/engine/asmx'
+          for dp, _, fs in os.walk(root):
+              for f in fs:
+                  if f.endswith('.class'):
+                      p = os.path.join(dp, f)
+                      b = open(p, 'rb').read()
+                      nb = b.replace(old, new)
+                      if nb != b:
+                          open(p, 'wb').write(nb)
+          PY
+          (cd /tmp/ce/out && jar cfm /tmp/rix_camera_engine.jar "$GITHUB_WORKSPACE/rix/camera_engine_src/MANIFEST.MF" aerix)
           mkdir -p src/app_pojavlauncher/src/main/assets/components/rix_camera_engine
           cp /tmp/rix_camera_engine.jar src/app_pojavlauncher/src/main/assets/components/rix_camera_engine/rix_camera_engine.jar
           echo "${{ github.run_number }}" > src/app_pojavlauncher/src/main/assets/components/rix_camera_engine/version
