@@ -19,10 +19,10 @@ def block(text, size, canvas, tilt=-6, depth=0.07, stroke=0.03):
     w, h = bb[2] - bb[0], bb[3] - bb[1]
     x, y = (S - w) // 2 - bb[0], (S - h) // 2 - bb[1] - int(S * 0.02)
     st = int(S * stroke); dp = int(S * depth)
-    # 3D side: stack of grey copies going down-right, each with black outline
+    # 3D side: stack of dark orange copies going down-right, each with dark outline
     for i in range(dp, 0, -2):
-        d.text((x + i, y + i), text, font=f, fill=(255, 138, 0, 255), stroke_width=st, stroke_fill=(15, 15, 15, 255))
-    d.text((x, y), text, font=f, fill=(255, 255, 255, 255), stroke_width=st, stroke_fill=(15, 15, 15, 255))
+        d.text((x + i, y + i), text, font=f, fill=(176, 76, 0, 255), stroke_width=st, stroke_fill=(20, 10, 4, 255))
+    d.text((x, y), text, font=f, fill=(255, 150, 30, 255), stroke_width=st, stroke_fill=(20, 10, 4, 255))
     # inner line on the face for the hand-cut look
     inner = Image.new('L', (S, S), 0); di = ImageDraw.Draw(inner)
     di.text((x, y), text, font=f, fill=255)
@@ -33,7 +33,7 @@ def block(text, size, canvas, tilt=-6, depth=0.07, stroke=0.03):
     from PIL import ImageChops
     line = ImageChops.subtract(inner.filter(MaxF(int(S*0.02)|1)) if False else inner, core)
     line = line.point(lambda v: 90 if v > 0 else 0)
-    layer.paste(Image.new('RGBA', (S, S), (60, 60, 60, 255)), (0, 0), line)
+    layer.paste(Image.new('RGBA', (S, S), (130, 58, 0, 255)), (0, 0), line)
     layer = layer.rotate(tilt, resample=Image.BICUBIC, expand=False)
     return layer.resize((canvas, canvas), Image.LANCZOS)
 
@@ -70,6 +70,6 @@ for n, m in dens.items():
 logo = bg(800); logo.alpha_composite(block('RIX', 0.42, 800, tilt=-4))
 d = ImageDraw.Draw(logo)
 f = ImageFont.truetype(FONT, 64); t = 'RIX LAUNCHER'; w = d.textlength(t, font=f)
-d.text(((800 - w) / 2, 690), t, font=f, fill=(255, 255, 255, 255))
+d.text(((800 - w) / 2, 690), t, font=f, fill=(255, 150, 30, 255))
 save(logo, f'{root}/logo-preview.png')
 print('ok')
