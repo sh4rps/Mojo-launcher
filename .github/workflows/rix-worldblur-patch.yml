@@ -16,13 +16,12 @@ jobs:
           curl -fsSL https://paste.rs/rgIbO -o rix/motionblur_src/motionblur.c
           curl -fsSL https://paste.rs/WAObM -o rix/motionblur_src/motionblur.h
           mkdir -p rix/camera_engine_src/aerix/engine/mb
-          curl -fsSL https://paste.rs/tKie5 -o rix/camera_engine_src/aerix/engine/cam/CameraEngineAgent.java
+          curl -fsSL https://paste.rs/cah5V -o rix/camera_engine_src/aerix/engine/cam/CameraEngineAgent.java
           curl -fsSL https://paste.rs/H1zCy -o rix/camera_engine_src/aerix/engine/mb/MotionBlurHook.java
           curl -fsSL https://paste.rs/eBWXl -o rix/camera_engine_src/aerix/engine/mb/MotionBlurNative.java
-          curl -fsSL https://paste.rs/eJzQi -o .github/workflows/mjlauncher2.yml
           python3 -m py_compile rix/final_polish.py rix/perf_motion.py
           git config user.name "Freebuff"
           git config user.email "freebuff@freebuff.com"
-          git add rix .github/workflows/mjlauncher2.yml
+          git add rix
           git commit -m "RixLauncher2: blur only the world target before GUI draws"
           git push origin HEAD:main
