@@ -45,19 +45,23 @@ public class CameraEngineAgent {
                 try {
                     ClassReader probe = new ClassReader(asmBuf);
                     final int[] doubleFields = {0};
+                    final boolean[] hasFrustumField = {false};
                     final boolean[] hasBoxMethod = {false};
                     ClassVisitor pv = new ClassVisitor(Opcodes.ASM9) {
                         public FieldVisitor visitField(int access, String name, String desc, String sig, Object value) {
                             if ("D".equals(desc)) doubleFields[0]++;
+                            if (desc != null && desc.contains("FrustumIntersection")) hasFrustumField[0] = true;
                             return super.visitField(access, name, desc, sig, value);
                         }
                         public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
-                            if (desc != null && desc.matches("\\(L[^;]+;\\)Z")) hasBoxMethod[0] = true;
+                            if ((access & Opcodes.ACC_STATIC) == 0 && desc != null && desc.matches("\\(L[^;]+;\\)Z")) {
+                                hasBoxMethod[0] = true;
+                            }
                             return super.visitMethod(access, name, desc, sig, ex);
                         }
                     };
                     probe.accept(pv, ClassReader.SKIP_CODE);
-                    isFrustumLike = doubleFields[0] >= 3 && hasBoxMethod[0];
+                    isFrustumLike = hasFrustumField[0] && doubleFields[0] >= 3 && hasBoxMethod[0];
                 } catch (Throwable ignored) { }
                 boolean namedTarget = className.equals("net/minecraft/class_4604")
                         || className.equals("net/minecraft/client/render/Frustum");
@@ -72,7 +76,8 @@ public class CameraEngineAgent {
                         public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
                             MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
                             if (mv == null) return null;
-                            boolean match = desc != null && desc.matches("\\(L[^;]+;\\)Z");
+                            boolean match = (access & Opcodes.ACC_STATIC) == 0
+                                    && desc != null && desc.matches("\\(L[^;]+;\\)Z");
                             if (tm != null) match = match && name.equals(tm);
                             if (!match) return mv;
                             return new MethodVisitor(Opcodes.ASM9, mv) {
