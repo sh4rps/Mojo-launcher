@@ -1,9 +1,15 @@
 package aerix.engine.cam;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.jar.JarOutputStream;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -14,6 +20,7 @@ import org.objectweb.asm.Opcodes;
 
 public class CameraEngineAgent {
     public static void premain(String args, Instrumentation inst) {
+        installBootBridge(inst);
         CamBridge.setInstrumentation(inst);
         inst.addTransformer(new ClassFileTransformer() {
             public byte[] transform(ClassLoader loader, String className, Class<?> classBeingRedefined,
@@ -85,7 +92,7 @@ public class CameraEngineAgent {
                                     super.visitCode();
                                     mv.visitVarInsn(Opcodes.ALOAD, 0);
                                     mv.visitVarInsn(Opcodes.ALOAD, 1);
-                                    mv.visitMethodInsn(Opcodes.INVOKESTATIC, "aerix/engine/cam/CamBridge", "behind",
+                                    mv.visitMethodInsn(Opcodes.INVOKESTATIC, "aerix/engine/boot/BootBridge", "behind",
                                             "(Ljava/lang/Object;Ljava/lang/Object;)Z", false);
                                     org.objectweb.asm.Label skip = new org.objectweb.asm.Label();
                                     mv.visitJumpInsn(Opcodes.IFEQ, skip);
@@ -103,6 +110,32 @@ public class CameraEngineAgent {
                 }
             }
         }, true);
+    }
+
+    private static void installBootBridge(Instrumentation inst) {
+        if (inst == null) return;
+        try {
+            InputStream in = CameraEngineAgent.class.getResourceAsStream("/aerix/engine/boot/BootBridge.class");
+            if (in == null) return;
+            File jar = File.createTempFile("rix_camera_boot", ".jar");
+            jar.deleteOnExit();
+            try {
+                JarOutputStream out = new JarOutputStream(new FileOutputStream(jar));
+                try {
+                    out.putNextEntry(new JarEntry("aerix/engine/boot/BootBridge.class"));
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    out.closeEntry();
+                } finally {
+                    out.close();
+                }
+            } finally {
+                in.close();
+            }
+            inst.appendToBootstrapClassLoaderSearch(new JarFile(jar));
+        } catch (Throwable ignored) {
+        }
     }
 
     private static byte[] restoreVersion(byte[] out, int major) {
@@ -137,7 +170,7 @@ public class CameraEngineAgent {
                 return new MethodVisitor(Opcodes.ASM9, mv) {
                     public void visitCode() {
                         super.visitCode();
-                        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "aerix/engine/mb/MotionBlurHook",
+                        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "aerix/engine/boot/BootBridge",
                                 "beforeGui", "()V", false);
                         injected[0] = true;
                     }
