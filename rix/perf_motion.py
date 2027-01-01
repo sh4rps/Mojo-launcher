@@ -549,6 +549,30 @@ sub(ga,
         try { net.kdt.pojavlaunch.game.RixMotionBlur.applySaved(this); } catch (Throwable ignored) { }
 ''')
 
+# Java agent: find the world render target before the GUI draws, so motion blur only touches the
+# 3D world (camera) and never blurs the HUD, chat, text or menus.
+gr = f'{java}/utils/jre/GameRunner.java'
+sub(gr,
+    '''            JavaRunner.nativeSetupExit(activity);
+            JavaRunner.startJvm(runtime, javaArgList, launchClassPath, mainClass, launchArgs, launchMemoryMb);''',
+    '''            // Rix: install the Java agent that hooks the GUI renderer for world-only motion blur.
+            try {
+                java.io.File rixAgentDir = new java.io.File(Tools.DIR_DATA, "rix_camera_engine");
+                rixAgentDir.mkdirs();
+                java.io.File rixAgentJar = new java.io.File(rixAgentDir, "rix_camera_engine.jar");
+                try (java.io.InputStream rixIn = activity.getAssets().open("components/rix_camera_engine/rix_camera_engine.jar");
+                     java.io.FileOutputStream rixOut = new java.io.FileOutputStream(rixAgentJar)) {
+                    byte[] rixBuf = new byte[8192];
+                    int rixN;
+                    while ((rixN = rixIn.read(rixBuf)) > 0) rixOut.write(rixBuf, 0, rixN);
+                }
+                if (rixAgentJar.isFile() && rixAgentJar.length() > 1024L) {
+                    javaArgList.add("-javaagent:" + rixAgentJar.getAbsolutePath());
+                }
+            } catch (Throwable ignored) { }
+            JavaRunner.nativeSetupExit(activity);
+            JavaRunner.startJvm(runtime, javaArgList, launchClassPath, mainClass, launchArgs, launchMemoryMb);''')
+
 # =====================================================================================
 # 4. IN-GAME QUICK SETTINGS: Forced 100 FPS+ switch, Motion Blur switch + strength slider
 # =====================================================================================
@@ -752,6 +776,7 @@ sub(tee,
 
 # ---- final checks -------------------------------------------------------------------
 assert 'rix_mb_pre_swap' in rd(hook) and 'aerix_motionblur' in rd(cmake)
+assert 'rix_camera_engine.jar' in rd(gr) and '-javaagent:' in rd(gr)
 assert 'checkboxMotionBlur' in rd(layout) and 'checkboxForceFps' in rd(layout)
 assert 'RixFpsBoost' in rd(ss) and 'RixMotionBlur' in rd(q)
 assert 'rixLightning' in rd(f'{T}/RixElectric.kt')

@@ -20,9 +20,30 @@ public class CameraEngineAgent {
                                     ProtectionDomain protectionDomain, byte[] classfileBuffer)
                     throws IllegalClassFormatException {
                 if (className == null || classfileBuffer == null) return null;
+                // Bundled ASM knows class versions up to Java 23. Newer game classes (Java 25+)
+                // use the same class-file format, so hand ASM a lower version and put the real
+                // version back on the returned bytes.
+                int origMajor = ((classfileBuffer[6] & 0xff) << 8) | (classfileBuffer[7] & 0xff);
+                byte[] asmBuf = classfileBuffer;
+                if (origMajor > 67 && classfileBuffer.length > 8) {
+                    asmBuf = classfileBuffer.clone();
+                    asmBuf[6] = 0;
+                    asmBuf[7] = 65;
+                }
+
+                // In-game world motion blur: hook the frame start of the GUI renderer, before any
+                // HUD/menu is drawn, so only the 3D world is blurred and the GUI stays sharp.
+                if (isGuiRenderer(className)) {
+                    try {
+                        byte[] patched = instrumentGuiRenderer(asmBuf);
+                        if (patched != null) return restoreVersion(patched, origMajor);
+                    } catch (Throwable ignored) {
+                    }
+                }
+
                 boolean isFrustumLike = false;
                 try {
-                    ClassReader probe = new ClassReader(classfileBuffer);
+                    ClassReader probe = new ClassReader(asmBuf);
                     final int[] doubleFields = {0};
                     final boolean[] hasBoxMethod = {false};
                     ClassVisitor pv = new ClassVisitor(Opcodes.ASM9) {
@@ -44,7 +65,7 @@ public class CameraEngineAgent {
                 String targetMethod = className.equals("net/minecraft/class_4604") ? "method_23093"
                         : className.equals("net/minecraft/client/render/Frustum") ? "isVisible" : null;
                 try {
-                    ClassReader cr = new ClassReader(classfileBuffer);
+                    ClassReader cr = new ClassReader(asmBuf);
                     ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
                     final String tm = targetMethod;
                     ClassVisitor cv = new ClassVisitor(Opcodes.ASM9, cw) {
@@ -71,11 +92,54 @@ public class CameraEngineAgent {
                         }
                     };
                     cr.accept(cv, 0);
-                    return cw.toByteArray();
+                    return restoreVersion(cw.toByteArray(), origMajor);
                 } catch (Throwable t) {
                     return null;
                 }
             }
         }, true);
+    }
+
+    private static byte[] restoreVersion(byte[] out, int major) {
+        if (major > 67 && out != null && out.length > 8) {
+            out[6] = (byte) ((major >>> 8) & 0xff);
+            out[7] = (byte) (major & 0xff);
+        }
+        return out;
+    }
+
+    private static boolean isGuiRenderer(String className) {
+        return className.equals("net/minecraft/client/gui/render/GuiRenderer")
+                || className.equals("net/minecraft/class_11228")
+                || className.equals("gpp");
+    }
+
+    private static boolean isGuiRenderMethod(String name, String desc) {
+        if (name == null || desc == null) return false;
+        if (name.equals("render") && desc.equals("()V")) return true;
+        if (!desc.equals("(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V")) return false;
+        return name.equals("render") || name.equals("method_70890") || name.equals("a");
+    }
+
+    private static byte[] instrumentGuiRenderer(byte[] classfileBuffer) {
+        ClassReader cr = new ClassReader(classfileBuffer);
+        ClassWriter cw = new ClassWriter(cr, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        final boolean[] injected = {false};
+        ClassVisitor cv = new ClassVisitor(Opcodes.ASM9, cw) {
+            public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
+                MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
+                if (mv == null || !isGuiRenderMethod(name, desc)) return mv;
+                return new MethodVisitor(Opcodes.ASM9, mv) {
+                    public void visitCode() {
+                        super.visitCode();
+                        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "aerix/engine/mb/MotionBlurHook",
+                                "beforeGui", "()V", false);
+                        injected[0] = true;
+                    }
+                };
+            }
+        };
+        cr.accept(cv, 0);
+        return injected[0] ? cw.toByteArray() : null;
     }
 }

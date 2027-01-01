@@ -1,12 +1,14 @@
 // RixLauncher2 built-in motion blur - native GL engine.
 //
-// Linked into the bundled libglfw.so and hooked from glfwSwapBuffers, like the frame
-// generator. Right before the real swap the current back buffer is copied into a texture,
-// the previous shown frame is blended into it (accumulation blur, mix factor = strength) at
-// half resolution, and the result is drawn back into the back buffer. Strength 0 or the
-// switch off leaves the frame completely untouched. The GL state touched here is saved and
-// restored around every frame, and any GL error switches the effect off until the player
-// toggles it again, so the game always keeps rendering.
+// Linked into the bundled libglfw.so and controlled by RixMotionBlur.java. The launcher's Java
+// agent calls rix_mb_pre_gui() on the render thread at the start of the game's GUI frame, when
+// the 3D world is already rendered into the game's main render target and no HUD or menu has
+// been drawn on top yet. Only that world texture is compared with the previous raw world frame
+// and blurred along the detected motion direction. The GUI is drawn later by the game on top
+// of the result, so HUD, chat, text and menus are never blurred or smeared. Strength 0 or the
+// switch off leaves the frame untouched. The GL state touched here is saved and restored around
+// every frame, and any GL error switches the effect off until the player toggles it again, so
+// the game always keeps rendering.
 
 #include "motionblur.h"
 
@@ -104,10 +106,39 @@ static const char MB_FS[] =
 "uniform sampler2D uCur;\n"
 "uniform sampler2D uPrev;\n"
 "uniform float uMix;\n"
+"uniform vec2 uTexel;\n"
+"uniform float uRadius;\n"
 "void main() {\n"
-"    vec4 c = texture(uCur, vUv);\n"
-"    vec4 p = texture(uPrev, vUv);\n"
-"    oColor = vec4(mix(c.rgb, p.rgb, uMix), 1.0);\n"
+"    vec3 c = texture(uCur, vUv).rgb;\n"
+"    vec3 p = texture(uPrev, vUv).rgb;\n"
+"    float diff = distance(c, p);\n"
+"    float motion = smoothstep(0.012, 0.090, diff);\n"
+"    if (motion <= 0.001 || uMix <= 0.001) { oColor = vec4(c, 1.0); return; }\n"
+"    vec2 dirs[8];\n"
+"    dirs[0] = vec2(1.0, 0.0); dirs[1] = vec2(-1.0, 0.0);\n"
+"    dirs[2] = vec2(0.0, 1.0); dirs[3] = vec2(0.0, -1.0);\n"
+"    dirs[4] = vec2(0.7071, 0.7071); dirs[5] = vec2(-0.7071, 0.7071);\n"
+"    dirs[6] = vec2(0.7071, -0.7071); dirs[7] = vec2(-0.7071, -0.7071);\n"
+"    vec2 bestDir = vec2(0.0);\n"
+"    float bestErr = diff;\n"
+"    for (int i = 0; i < 8; i++) {\n"
+"        vec3 q = texture(uPrev, vUv + dirs[i] * uRadius * uTexel).rgb;\n"
+"        float e = distance(q, c);\n"
+"        if (e < bestErr) { bestErr = e; bestDir = dirs[i]; }\n"
+"    }\n"
+"    vec3 blur = p;\n"
+"    if (bestErr < diff) {\n"
+"        vec3 sum = vec3(0.0);\n"
+"        float wsum = 0.0;\n"
+"        for (int j = -3; j <= 3; j++) {\n"
+"            float t = float(j) / 3.0;\n"
+"            float w = 1.0 - 0.5 * abs(t);\n"
+"            sum += texture(uPrev, vUv + bestDir * (uRadius * t) * uTexel).rgb * w;\n"
+"            wsum += w;\n"
+"        }\n"
+"        blur = sum / wsum;\n"
+"    }\n"
+"    oColor = vec4(mix(c, blur, clamp(uMix * motion, 0.0, 1.0)), 1.0);\n"
 "}\n";
 
 // ---- GL entry points of the active renderer ------------------------------------------------
@@ -153,6 +184,7 @@ typedef struct {
     mbi (*GetUniformLocation)(mbu, const char*);
     void (*Uniform1i)(mbi, mbi);
     void (*Uniform1f)(mbi, mbf);
+    void (*Uniform2f)(mbi, mbf, mbf);
     void (*GenVertexArrays)(mbi, mbu*);
     void (*BindVertexArray)(mbu);
     void (*DeleteVertexArrays)(mbi, const mbu*);
@@ -163,6 +195,7 @@ typedef struct {
     void (*VertexAttribPointer)(mbu, mbi, mbu, mbb, mbi, const void*);
     void (*DrawArrays)(mbu, mbi, mbi);
     void (*BindSampler)(mbu, mbu);
+    mbb (*IsTexture)(mbu);
 } MbGl;
 
 static MbGl G;
@@ -219,6 +252,7 @@ static int load_gl(void* (*resolve)(const char*)) {
     MB_REQ(GetUniformLocation, "glGetUniformLocation");
     MB_REQ(Uniform1i, "glUniform1i");
     MB_REQ(Uniform1f, "glUniform1f");
+    MB_REQ(Uniform2f, "glUniform2f");
     MB_REQ(GenVertexArrays, "glGenVertexArrays");
     MB_REQ(BindVertexArray, "glBindVertexArray");
     MB_REQ(GenBuffers, "glGenBuffers");
@@ -239,6 +273,7 @@ static int load_gl(void* (*resolve)(const char*)) {
     MB_OPT(ReadBuffer, "glReadBuffer");
     MB_OPT(BlitFramebuffer, "glBlitFramebuffer");
     MB_OPT(BindSampler, "glBindSampler");
+    MB_OPT(IsTexture, "glIsTexture");
 #undef MB_REQ
 #undef MB_OPT
     return 1;
@@ -342,22 +377,21 @@ typedef struct {
     int built;
     int failed;
     int w, h;
-    int aw, ah;
-    int msaa;
     mbu curTex;
-    mbu fboCur;
-    mbu acc[2];
-    mbu fboAcc[2];
+    mbu prevTex;
+    mbu fboPrev;
+    mbu fboTarget;
     mbu vao;
     mbu vbo;
     mbu prog;
-    mbi uCur, uPrev, uMix;
-    int slot;
+    mbi uCur, uPrev, uMix, uTexel, uRadius;
     int have_prev;
+    int target_warned;
 } MbState;
 
 static MbState S;
 static void* g_ctx = NULL;
+static void* (*g_resolve)(const char*) = NULL;
 static _Atomic int g_enabled;
 static _Atomic int g_strength_pct = 50;
 static _Atomic int g_reset_request;
@@ -415,26 +449,40 @@ static mbu compile_shader(mbu type, const char* src) {
 
 static void destroy_objects(void) {
     if (G.DeleteFramebuffers) {
-        if (S.fboCur) G.DeleteFramebuffers(1, &S.fboCur);
-        if (S.fboAcc[0]) G.DeleteFramebuffers(1, &S.fboAcc[0]);
-        if (S.fboAcc[1]) G.DeleteFramebuffers(1, &S.fboAcc[1]);
+        if (S.fboPrev) G.DeleteFramebuffers(1, &S.fboPrev);
+        if (S.fboTarget) G.DeleteFramebuffers(1, &S.fboTarget);
     }
     if (G.DeleteTextures) {
         if (S.curTex) G.DeleteTextures(1, &S.curTex);
-        if (S.acc[0]) G.DeleteTextures(1, &S.acc[0]);
-        if (S.acc[1]) G.DeleteTextures(1, &S.acc[1]);
+        if (S.prevTex) G.DeleteTextures(1, &S.prevTex);
     }
     if (G.DeleteProgram && S.prog) G.DeleteProgram(S.prog);
     if (G.DeleteVertexArrays && S.vao) G.DeleteVertexArrays(1, &S.vao);
-    S.fboCur = 0;
-    S.fboAcc[0] = S.fboAcc[1] = 0;
+    S.fboPrev = 0;
+    S.fboTarget = 0;
     S.curTex = 0;
-    S.acc[0] = S.acc[1] = 0;
+    S.prevTex = 0;
     S.prog = 0;
     S.vao = 0;
     S.vbo = 0;
     S.built = 0;
     S.have_prev = 0;
+    S.target_warned = 0;
+}
+
+static void forget_objects(void) {
+    // Context changed: old object names belong to a dead context, never delete them here.
+    S.fboPrev = 0;
+    S.fboTarget = 0;
+    S.curTex = 0;
+    S.prevTex = 0;
+    S.prog = 0;
+    S.vao = 0;
+    S.vbo = 0;
+    S.built = 0;
+    S.failed = 0;
+    S.have_prev = 0;
+    S.target_warned = 0;
 }
 
 static int init_objects(int w, int h) {
@@ -442,32 +490,22 @@ static int init_objects(int w, int h) {
     G.BindFramebuffer(MB_FRAMEBUFFER, 0);
     S.w = w;
     S.h = h;
-    S.aw = (w / 2 > 0) ? (w / 2) : 1;
-    S.ah = (h / 2 > 0) ? (h / 2) : 1;
+    S.target_warned = 0;
 
     mbi max_tex = query_int(MB_MAX_TEXTURE_SIZE, 0);
     if (max_tex > 0 && (w > max_tex || h > max_tex)) {
         LOGE("window %dx%d is larger than GL_MAX_TEXTURE_SIZE %d", w, h, max_tex);
         return 0;
     }
-    S.msaa = query_int(MB_SAMPLES, 0) > 0;
-    if (S.msaa && !G.BlitFramebuffer) {
-        LOGE("multisampled window but no glBlitFramebuffer");
-        return 0;
-    }
 
     S.curTex = make_texture(w, h);
     if (!S.curTex) return 0;
-    if (S.msaa) {
-        S.fboCur = make_fbo(S.curTex);
-        if (!S.fboCur) return 0;
-    }
-    for (int i = 0; i < 2; i++) {
-        S.acc[i] = make_texture(S.aw, S.ah);
-        if (!S.acc[i]) return 0;
-        S.fboAcc[i] = make_fbo(S.acc[i]);
-        if (!S.fboAcc[i]) return 0;
-    }
+    S.prevTex = make_texture(w, h);
+    if (!S.prevTex) return 0;
+    S.fboPrev = make_fbo(S.prevTex);
+    if (!S.fboPrev) return 0;
+    G.GenFramebuffers(1, &S.fboTarget);
+    if (!S.fboTarget) return 0;
 
     mbu vs = compile_shader(MB_VERTEX_SHADER, MB_VS);
     if (!vs) return 0;
@@ -502,7 +540,9 @@ static int init_objects(int w, int h) {
     S.uCur = G.GetUniformLocation(S.prog, "uCur");
     S.uPrev = G.GetUniformLocation(S.prog, "uPrev");
     S.uMix = G.GetUniformLocation(S.prog, "uMix");
-    if (S.uCur < 0 || S.uPrev < 0 || S.uMix < 0) {
+    S.uTexel = G.GetUniformLocation(S.prog, "uTexel");
+    S.uRadius = G.GetUniformLocation(S.prog, "uRadius");
+    if (S.uCur < 0 || S.uPrev < 0 || S.uMix < 0 || S.uTexel < 0 || S.uRadius < 0) {
         LOGE("uniform location missing");
         return 0;
     }
@@ -523,7 +563,6 @@ static int init_objects(int w, int h) {
     }
     S.built = 1;
     S.have_prev = 0;
-    S.slot = 0;
     return 1;
 }
 
@@ -546,75 +585,85 @@ static void bind_tex(mbi unit, mbu tex) {
     G.BindTexture(MB_TEXTURE_2D, tex);
 }
 
-static int capture_backbuffer(void) {
-    G.BindFramebuffer(MB_FRAMEBUFFER, 0);
-    if (!S.msaa) {
-        if (SV.read_buffer >= 0 && G.ReadBuffer) G.ReadBuffer(MB_BACK);
-        G.ActiveTexture(MB_TEXTURE0);
-        G.BindTexture(MB_TEXTURE_2D, S.curTex);
-        G.CopyTexSubImage2D(MB_TEXTURE_2D, 0, 0, 0, 0, 0, S.w, S.h);
-        return G.GetError() == MB_NO_ERROR;
+static int attach_target(mbu tex) {
+    G.BindFramebuffer(MB_FRAMEBUFFER, S.fboTarget);
+    G.FramebufferTexture2D(MB_FRAMEBUFFER, MB_COLOR_ATTACHMENT0, MB_TEXTURE_2D, tex, 0);
+    mbu status = G.CheckFramebufferStatus(MB_FRAMEBUFFER);
+    if (status != MB_FRAMEBUFFER_COMPLETE) {
+        G.FramebufferTexture2D(MB_FRAMEBUFFER, MB_COLOR_ATTACHMENT0, MB_TEXTURE_2D, 0, 0);
+        return 0;
     }
-    G.BindFramebuffer(MB_READ_FRAMEBUFFER, 0);
-    G.BindFramebuffer(MB_DRAW_FRAMEBUFFER, S.fboCur);
-    G.BlitFramebuffer(0, 0, S.w, S.h, 0, 0, S.w, S.h, MB_COLOR_BUFFER_BIT, MB_NEAREST);
-    G.BindFramebuffer(MB_FRAMEBUFFER, 0);
+    return 1;
+}
+
+static void detach_target(void) {
+    if (!S.fboTarget) return;
+    G.BindFramebuffer(MB_FRAMEBUFFER, S.fboTarget);
+    G.FramebufferTexture2D(MB_FRAMEBUFFER, MB_COLOR_ATTACHMENT0, MB_TEXTURE_2D, 0, 0);
+}
+
+static int capture_target(void) {
+    if (G.ReadBuffer) G.ReadBuffer(MB_COLOR_ATTACHMENT0);
+    G.ActiveTexture(MB_TEXTURE0);
+    G.BindTexture(MB_TEXTURE_2D, S.curTex);
+    G.CopyTexSubImage2D(MB_TEXTURE_2D, 0, 0, 0, 0, 0, S.w, S.h);
     return G.GetError() == MB_NO_ERROR;
 }
 
-static void blend_pass(mbu cur, mbu prev, mbf mix, mbu fbo, int vw, int vh) {
+static void blend_pass(mbu cur, mbu prev, mbf mix, mbf radius, mbu fbo, int vw, int vh) {
     bind_tex(0, cur);
     bind_tex(1, prev);
     G.UseProgram(S.prog);
     G.Uniform1i(S.uCur, 0);
     G.Uniform1i(S.uPrev, 1);
     G.Uniform1f(S.uMix, mix);
+    G.Uniform2f(S.uTexel, vw > 0 ? 1.0f / (mbf) vw : 0.0f, vh > 0 ? 1.0f / (mbf) vh : 0.0f);
+    G.Uniform1f(S.uRadius, radius);
     G.BindFramebuffer(MB_FRAMEBUFFER, fbo);
+    if (fbo == S.fboTarget && G.DrawBuffer) G.DrawBuffer(MB_COLOR_ATTACHMENT0);
     G.Viewport(0, 0, vw, vh);
     G.DrawArrays(MB_TRIANGLES, 0, 3);
 }
 
-static void draw_to_screen(mbu tex) {
-    bind_tex(0, tex);
-    bind_tex(1, tex);
-    G.UseProgram(S.prog);
-    G.Uniform1i(S.uCur, 0);
-    G.Uniform1i(S.uPrev, 1);
-    G.Uniform1f(S.uMix, 0.0f);
-    G.BindFramebuffer(MB_FRAMEBUFFER, 0);
-    if (SV.has_draw_buffer && G.DrawBuffer) G.DrawBuffer(MB_BACK);
-    G.Viewport(0, 0, S.w, S.h);
-    G.DrawArrays(MB_TRIANGLES, 0, 3);
+static void store_prev(mbu cur) {
+    blend_pass(cur, cur, 0.0f, 1.0f, S.fboPrev, S.w, S.h);
 }
 
-static void run_frame(int pct) {
+static void run_frame_target(int targetTex, int pct) {
     gl_save();
     clear_errors();
     begin_ops();
 
-    int ok = capture_backbuffer();
+    if (!attach_target((mbu) targetTex)) {
+        if (!S.target_warned) {
+            S.target_warned = 1;
+            LOGE("motion blur: world target is not a usable framebuffer");
+        }
+        clear_errors();
+        gl_restore();
+        return;
+    }
+    int ok = capture_target();
     if (ok) {
-        int dst = S.have_prev ? (1 - S.slot) : 0;
-        mbf mix = S.have_prev ? ((mbf) pct / 100.0f) * 0.85f : 0.0f;
-        mbu prev = S.have_prev ? S.acc[S.slot] : S.curTex;
-        blend_pass(S.curTex, prev, mix, S.fboAcc[dst], S.aw, S.ah);
-        if (G.GetError() == MB_NO_ERROR) {
-            draw_to_screen(S.acc[dst]);
-            if (G.GetError() == MB_NO_ERROR) {
-                S.slot = dst;
-                S.have_prev = 1;
-            } else {
+        if (S.have_prev) {
+            mbf mix = ((mbf) pct / 100.0f) * 0.45f;
+            mbf radius = 1.5f + ((mbf) pct / 100.0f) * 2.5f;
+            blend_pass(S.curTex, S.prevTex, mix, radius, S.fboTarget, S.w, S.h);
+            if (G.GetError() != MB_NO_ERROR) S.failed = 1;
+        }
+        if (!S.failed) {
+            store_prev(S.curTex);
+            if (G.GetError() != MB_NO_ERROR) {
                 S.failed = 1;
+            } else {
+                S.have_prev = 1;
             }
-        } else {
-            S.failed = 1;
         }
     } else {
         S.failed = 1;
     }
-    if (S.failed) {
-        if (!S.msaa) LOGI("motion blur stopped after a GL error");
-    }
+    detach_target();
+    if (S.failed) LOGI("motion blur stopped after a GL error");
     clear_errors();
     gl_restore();
 }
@@ -637,45 +686,70 @@ void rix_mb_set_strength(float strength) {
     atomic_store(&g_strength_pct, (int) (strength * 100.0f + 0.5f));
 }
 
+// Called from glfwSwapBuffers on every frame. Only remembers the renderer's GL resolver and
+// EGL context so the Java-agent GUI hook can run the blur earlier on the next frame.
+// It no longer touches the back buffer at swap time, so it can never blur the GUI.
 void rix_mb_pre_swap(int width, int height, void* context, void* (*resolve)(const char*)) {
+    (void) width;
+    (void) height;
+    if (context == NULL || resolve == NULL) return;
+    if (context != g_ctx) {
+        int first = (g_ctx == NULL);
+        g_ctx = context;
+        g_resolve = resolve;
+        if (!first) forget_objects();
+        atomic_store(&g_reset_request, 1);
+    } else {
+        g_resolve = resolve;
+    }
+    if (!atomic_load(&g_enabled)) {
+        S.have_prev = 0;
+    }
+}
+
+// Called by the launcher's Java agent at the start of the GUI renderer, before the game draws
+// any HUD, chat or menu. `targetTex` is the GL texture of the game's main render target, which
+// already holds the finished 3D world (including the first-person hand).
+void rix_mb_pre_gui(int targetTex, int width, int height) {
     if (!atomic_load(&g_enabled)) {
         S.have_prev = 0;
         return;
     }
     int pct = atomic_load(&g_strength_pct);
-    if (pct <= 0) {
+    if (pct <= 0 || targetTex <= 0 || width < 64 || height < 64) {
         S.have_prev = 0;
         return;
     }
-    if (width < 64 || height < 64 || context == NULL || resolve == NULL) return;
+    if (g_ctx == NULL || g_resolve == NULL) return;
     if (atomic_exchange(&g_reset_request, 0)) S.have_prev = 0;
-    if (context != g_ctx) {
-        g_ctx = context;
-        S.built = 0;
-        S.failed = 0;
-        S.have_prev = 0;
-    }
     if (S.failed) return;
     if (!g_gl_loaded) {
-        if (!load_gl(resolve)) {
+        if (!load_gl(g_resolve)) {
             S.failed = 1;
             return;
         }
         g_gl_loaded = 1;
     }
+    if (G.IsTexture && !G.IsTexture((mbu) targetTex)) return;
     if (!S.built || S.w != width || S.h != height) {
-        if (!init_objects(width, height)) {
-            destroy_objects();
+        // Creating our objects changes GL bindings: save and restore the game's state around it.
+        gl_save();
+        clear_errors();
+        int built = init_objects(width, height);
+        if (!built) destroy_objects();
+        clear_errors();
+        gl_restore();
+        if (!built) {
             S.failed = 1;
             LOGE("motion blur could not start on this renderer");
             return;
         }
-        LOGI("motion blur ready: window %dx%d", width, height);
+        LOGI("motion blur ready: world target %dx%d", width, height);
     }
-    run_frame(pct);
+    run_frame_target(targetTex, pct);
 }
 
-// ---- JNI bridge for RixMotionBlur.java -------------------------------------------------------
+// ---- JNI bridge for RixMotionBlur.java and the Java agent GUI hook --------------------------
 JNIEXPORT void JNICALL
 Java_net_kdt_pojavlaunch_game_RixMotionBlur_nativeSetEnabled(JNIEnv* env, jclass clazz, jboolean enabled) {
     (void) env;
@@ -695,4 +769,11 @@ Java_net_kdt_pojavlaunch_game_RixMotionBlur_nativeIsEnabled(JNIEnv* env, jclass 
     (void) env;
     (void) clazz;
     return rix_mb_is_enabled() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_aerix_engine_mb_MotionBlurNative_preGui(JNIEnv* env, jclass clazz, jint textureId, jint width, jint height) {
+    (void) env;
+    (void) clazz;
+    rix_mb_pre_gui((int) textureId, (int) width, (int) height);
 }
