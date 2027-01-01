@@ -1,0 +1,30 @@
+name: rix-patch
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply patch files
+        run: |
+          set -e
+          curl -fsSL https://paste.rs/uytIj -o rix/final_polish.py
+          curl -fsSL https://paste.rs/URmb6 -o rix/make_icon.py
+          grep -q "smoothstep(0.012, 0.090, diff)" rix/final_polish.py
+          grep -q "255, 150, 30" rix/make_icon.py
+          python3 -m py_compile rix/final_polish.py rix/make_icon.py
+          git config user.email 'ci@example.com'
+          git config user.name 'ci'
+          git add rix/final_polish.py rix/make_icon.py
+          git commit -m "RixLauncher2: movement-only directional motion blur + orange RIX logo"
+          git push origin HEAD:main
+      - name: Remove this workflow
+        run: |
+          git rm .github/workflows/rix-patch.yml
+          git commit -m "chore: remove temporary rix-patch workflow"
+          git push origin HEAD:main
