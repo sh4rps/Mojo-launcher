@@ -17,6 +17,13 @@ public final class BootBridge {
     }
 
     private static Class<?> agentClass(String name) {
+        // Bootstrap first: the agent jar is appended to the bootstrap search, so all
+        // agent classes are visible there even when the game/system class loader cannot see them.
+        try {
+            Class<?> c = Class.forName(name, true, null);
+            if (c != null) return c;
+        } catch (Throwable ignored) {
+        }
         try {
             ClassLoader cl = ClassLoader.getSystemClassLoader();
             if (cl != null) {

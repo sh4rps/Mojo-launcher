@@ -27,6 +27,12 @@ public class CameraEngineAgent {
                                     ProtectionDomain protectionDomain, byte[] classfileBuffer)
                     throws IllegalClassFormatException {
                 if (className == null || classfileBuffer == null) return null;
+                // Never touch the JDK, the agent itself or other libraries: only game classes are
+                // candidates for the camera cull / world blur hooks.
+                if (className.startsWith("java/") || className.startsWith("javax/")
+                        || className.startsWith("jdk/") || className.startsWith("sun/")
+                        || className.startsWith("com/sun/") || className.startsWith("org/")
+                        || className.startsWith("aerix/")) return null;
                 // Bundled ASM knows class versions up to Java 23. Newer game classes (Java 25+)
                 // use the same class-file format, so hand ASM a lower version and put the real
                 // version back on the returned bytes.
@@ -114,6 +120,21 @@ public class CameraEngineAgent {
 
     private static void installBootBridge(Instrumentation inst) {
         if (inst == null) return;
+        // Prefer exposing the whole agent jar to the bootstrap class loader: this makes
+        // BootBridge (and every other agent class) available to transformed game classes
+        // without creating a temp file, which can fail on Android's sandboxed JVM.
+        try {
+            java.net.URL url = CameraEngineAgent.class.getProtectionDomain().getCodeSource().getLocation();
+            if (url != null && "file".equals(url.getProtocol())) {
+                File jar = new File(url.toURI());
+                if (jar.isFile()) {
+                    inst.appendToBootstrapClassLoaderSearch(new JarFile(jar));
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        // Fallback: build a tiny bootstrap jar that contains only BootBridge.
         try {
             InputStream in = CameraEngineAgent.class.getResourceAsStream("/aerix/engine/boot/BootBridge.class");
             if (in == null) return;
@@ -148,6 +169,7 @@ public class CameraEngineAgent {
 
     private static boolean isGuiRenderer(String className) {
         return className.equals("net/minecraft/client/gui/render/GuiRenderer")
+                || className.equals("net/minecraft/client/render/GuiRenderer")
                 || className.equals("net/minecraft/class_11228")
                 || className.equals("gpp");
     }
