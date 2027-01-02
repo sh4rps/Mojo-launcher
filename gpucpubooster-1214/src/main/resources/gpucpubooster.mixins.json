@@ -3,6 +3,7 @@
   "minVersion": "0.8",
   "package": "dev.robin.gpucpubooster.mixin",
   "compatibilityLevel": "JAVA_21",
+  "plugin": "dev.robin.gpucpubooster.BoosterMixinPlugin",
   "client": [
     "BlockBufferBuilderPoolMixin",
     "BlockModelRendererMixin",
