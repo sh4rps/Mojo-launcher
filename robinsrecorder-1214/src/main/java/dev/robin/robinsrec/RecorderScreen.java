@@ -135,8 +135,10 @@ public class RecorderScreen extends Screen {
         y += 11;
         String err = RecorderManager.lastError();
         if (st == RecorderManager.State.IDLE && err != null && !err.isEmpty()) {
-            ctx.drawCenteredTextWithShadow(textRenderer, "Error: " + trim(err, 64), cx, y, 0xFF5555);
-            y += 11;
+            for (String line : wrap("Error: " + err, 70, 2)) {
+                ctx.drawCenteredTextWithShadow(textRenderer, line, cx, y, 0xFF5555);
+                y += 11;
+            }
         }
         String saved = RecorderManager.lastSavedName();
         if (saved != null && !saved.isEmpty()) {
@@ -144,13 +146,28 @@ public class RecorderScreen extends Screen {
         }
 
         ctx.drawCenteredTextWithShadow(textRenderer, "Output folder: robins-recorder/", cx, height - 40, 0xAAAAAA);
-        ctx.drawCenteredTextWithShadow(textRenderer, "Video only (no audio). 120 FPS records only as fast as the game runs.", cx, height - 28, 0x808080);
+        ctx.drawCenteredTextWithShadow(textRenderer, "No FFmpeg needed. Video only (no audio). 120 FPS records as fast as the game runs.", cx, height - 28, 0x808080);
         ctx.drawCenteredTextWithShadow(textRenderer, "Tap Done to go back. Changes apply to the next recording.", cx, height - 16, 0x808080);
     }
 
-    private static String trim(String s, int max) {
-        if (s.length() <= max) return s;
-        return s.substring(0, max - 3) + "...";
+    private static java.util.List<String> wrap(String s, int width, int maxLines) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        String rest = s;
+        while (!rest.isEmpty() && out.size() < maxLines) {
+            if (rest.length() <= width) {
+                out.add(rest);
+                rest = "";
+            } else if (out.size() == maxLines - 1) {
+                out.add(rest.substring(0, width - 3) + "...");
+                rest = "";
+            } else {
+                int cut = rest.lastIndexOf(' ', width);
+                if (cut < width / 2) cut = width;
+                out.add(rest.substring(0, cut));
+                rest = rest.substring(cut).trim();
+            }
+        }
+        return out;
     }
 
     @Override
