@@ -336,6 +336,8 @@ public final class RecorderManager {
                 }
             } catch (Throwable t) {
                 saveError = t.getMessage() != null ? t.getMessage() : String.valueOf(t);
+                System.out.println("[robinsrec] encoder error: " + saveError);
+                t.printStackTrace(System.out);
             } finally {
                 encoderReady = false;
                 if (handle != 0) {
