@@ -1,0 +1,62 @@
+name: Build Robin's Recorder (1.21.4)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'robinsrecorder-1214/**'
+      - '.github/workflows/robinsrecorder-1214.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+          link-to-system: true
+      - name: Build native encoder (arm64)
+        working-directory: robinsrecorder-1214
+        run: |
+          set -e
+          mkdir -p src/main/resources/assets/robinsrec/lib/arm64-v8a
+          NDK="${{ steps.ndk.outputs.ndk-path }}"
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
+            -shared -O3 -fPIC -fvisibility=hidden -Wl,--gc-sections \
+            -o src/main/resources/assets/robinsrec/lib/arm64-v8a/librobinsrec.so \
+            native/robinsrec.c -lmediandk -llog
+          ls -lh src/main/resources/assets/robinsrec/lib/arm64-v8a/
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.12" }
+      - name: Build
+        working-directory: robinsrecorder-1214
+        run: |
+          set +e
+          gradle build --no-daemon --stacktrace > /tmp/build.log 2>&1
+          rc=$?
+          echo "gradle exit: $rc"
+          tail -c 40000 /tmp/build.log
+          grep -n "error:\|FAILED\|BUILD FAILED\|Caused by" /tmp/build.log | head -80 || true
+          exit $rc
+      - name: Check jar contents
+        working-directory: robinsrecorder-1214
+        run: |
+          JAR=$(find build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -1)
+          echo "jar: $JAR"
+          unzip -l "$JAR" | grep -E "librobinsrec.so|fabric.mod.json|robinsrec.mixins.json"
+      - name: Release (only if jar exists)
+        if: success()
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          JAR=$(find robinsrecorder-1214/build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -1)
+          test -n "$JAR"
+          cp "$JAR" RobinsRecorder-1.0.0-1.21.4-fabric.jar
+          ls -l RobinsRecorder-1.0.0-1.21.4-fabric.jar
+          gh release delete robinsrecorder-1214 -y --cleanup-tag || true
+          gh release create robinsrecorder-1214 RobinsRecorder-1.0.0-1.21.4-fabric.jar --title "Robin's Recorder (1.21.4 Fabric)" --notes "Lightweight in-game screen recorder for Minecraft 1.21.4 on Android arm64 (launchers that run a JVM, e.g. RixLauncher2 / Pojav). Pause menu button -> Start / Stop / Pause, 60 or 120 FPS, 720p or 1080p, 8 / 12 / 16 / 20 / 24 Mbps. Hardware H.264 encode (Android MediaCodec), MP4 saved in robins-recorder/ inside the game folder. Video only (no audio). Requires Fabric Loader (no Fabric API needed). Untested on a device."
