@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.robin.robinsrec.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "FramebufferAccessor",
+    "GameMenuScreenMixin",
+    "GameRendererMixin",
+    "InGameHudMixin",
+    "ScreenInvoker"
+  ],
+  "injectors": { "defaultRequire": 0 }
+}

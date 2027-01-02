@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "robinsrec",
+  "version": "${version}",
+  "name": "Robin's Recorder",
+  "description": "Lightweight in-game screen recorder for Minecraft 1.21.4 on Android arm64. Button in the pause menu, Start/Stop/Pause, 60 or 120 FPS, 720p or 1080p, 8 to 24 Mbps. Uses the phone's hardware H.264 encoder (MediaCodec) and saves MP4 files in robins-recorder/ inside the game folder. Video only (no audio).",
+  "authors": ["sh4rps"],
+  "contact": { "homepage": "https://github.com/sh4rps/Mojo-launcher" },
+  "license": "MIT",
+  "icon": "assets/robinsrec/icon.png",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.robin.robinsrec.RobinsRecClient"] },
+  "mixins": ["robinsrec.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.21.4",
+    "java": ">=21"
+  }
+}
