@@ -1,0 +1,9 @@
+{
+  "id": "loddetail",
+  "version": "1.0.1",
+  "name": "LOD Detail Mixins",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "client": [],
+  "plugin": "dev.robin.loddetail.LodDetailMixinPlugin"
+}

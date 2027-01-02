@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.robin.loddetail.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "dev.robin.loddetail.LodDetailMixinPlugin",
+  "client": ["VanillaChunkCullMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

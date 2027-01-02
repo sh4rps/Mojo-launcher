@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "loddetail",
+  "version": "${version}",
+  "name": "LOD Detail",
+  "description": "Minecraft 1.21.4 Fabric mod: renders real loaded chunks as low-pixel columns beyond configurable distance, like Distant Horizons but using real chunk data. Always-on, no settings beyond config file.",
+  "environment": "client",
+  "mixins": ["loddetail.mixins.json"],
+  "entrypoints": { "client": ["dev.robin.loddetail.LodDetailClient"] },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.4",
+    "java": ">=21"
+  }
+}
