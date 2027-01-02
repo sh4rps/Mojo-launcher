@@ -1,0 +1,42 @@
+name: GPU and CPU Booster 1.21.4 build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'gpucpubooster-1214/**'
+      - '.github/workflows/gpucpubooster-1214.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.12" }
+      - name: Build
+        working-directory: gpucpubooster-1214
+        run: |
+          set +e
+          gradle build --no-daemon --stacktrace > /tmp/build.log 2>&1
+          rc=$?
+          echo "gradle exit: $rc"
+          tail -c 40000 /tmp/build.log
+          exit $rc
+      - name: Check jar
+        working-directory: gpucpubooster-1214
+        run: |
+          JAR=$(find build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -1)
+          echo "jar: $JAR"
+          unzip -l "$JAR" | grep -E "fabric.mod.json|gpucpubooster.mixins.json|refmap"
+      - name: Release
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          JAR=$(find gpucpubooster-1214/build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -1)
+          test -n "$JAR"
+          cp "$JAR" GPU-CPU-Booster-1.0.0-1.21.4-fabric.jar
+          gh release delete gpucpubooster-1214 -y --cleanup-tag || true
+          gh release create gpucpubooster-1214 GPU-CPU-Booster-1.0.0-1.21.4-fabric.jar --title "GPU and CPU Booster (1.21.4 Fabric)" --notes "Always-on performance mod for Minecraft 1.21.4 Fabric (client side, no Fabric API needed). Player culling: players behind walls are not drawn, their nametag stays. Entity culling: hidden mobs, items, minecarts and decorations are not drawn. Tree culling: leaf faces hidden inside trees are skipped while chunk meshes are built. World culling: chunk sections completely hidden behind blocks/walls/underground are not drawn. Fast world load: more chunk build workers and builder buffers. No toggles. Untested on a device."

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "gpucpubooster",
+  "version": "${version}",
+  "name": "GPU and CPU Booster",
+  "description": "Always-on client performance pack for Minecraft 1.21.4: player culling (hidden players are not drawn, nametags stay), entity culling, leaf-face tree culling, hidden chunk-section world culling and faster world loading. No settings, no Fabric API.",
+  "environment": "client",
+  "mixins": ["gpucpubooster.mixins.json"],
+  "entrypoints": { "client": ["dev.robin.gpucpubooster.BoosterClient"] },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.4",
+    "java": ">=21"
+  }
+}
