@@ -1,0 +1,42 @@
+name: LOD Detail 1.21.4 build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'loddetail-1214/**'
+      - '.github/workflows/loddetail-1214.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.12" }
+      - name: Build
+        working-directory: loddetail-1214
+        run: |
+          set +e
+          gradle build --no-daemon --stacktrace > /tmp/build.log 2>&1
+          rc=$?
+          echo "gradle exit: $rc"
+          tail -c 40000 /tmp/build.log
+          exit $rc
+      - name: Check jar
+        working-directory: loddetail-1214
+        run: |
+          JAR=$(find build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -1)
+          echo "jar: $JAR"
+          unzip -l "$JAR" | grep -E "fabric.mod.json|loddetail.mixins.json|refmap"
+      - name: Release
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          JAR=$(find loddetail-1214/build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -1)
+          test -n "$JAR"
+          cp "$JAR" LOD-Detail-1.0.1-1.21.4-fabric.jar
+          gh release delete loddetail-1214 -y --cleanup-tag || true
+          gh release create loddetail-1214 LOD-Detail-1.0.1-1.21.4-fabric.jar --title "LOD Detail (1.21.4 Fabric)" --notes "Fabric 1.21.4 client mod: renders real loaded chunks as low-pixel columns beyond a configurable distance (default 2 chunks), like Distant Horizons but using real chunk data. No fake chunks. Config in config/loddetail.properties (detailDistance, radius, haze, enabled). Always-on. v1.0.1: initial release. Untested on device."
