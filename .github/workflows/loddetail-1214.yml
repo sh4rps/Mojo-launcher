@@ -37,6 +37,6 @@ jobs:
         run: |
           JAR=$(find loddetail-1214/build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -1)
           test -n "$JAR"
-          cp "$JAR" LOD-Detail-1.0.1-1.21.4-fabric.jar
+          cp "$JAR" LOD-Detail-1.0.2-1.21.4-fabric.jar
           gh release delete loddetail-1214 -y --cleanup-tag || true
-          gh release create loddetail-1214 LOD-Detail-1.0.1-1.21.4-fabric.jar --title "LOD Detail (1.21.4 Fabric)" --notes "Fabric 1.21.4 client mod: renders real loaded chunks as low-pixel columns beyond a configurable distance (default 2 chunks), like Distant Horizons but using real chunk data. No fake chunks. Config in config/loddetail.properties (detailDistance, radius, haze, enabled). Always-on. v1.0.1: initial release. Untested on device."
+          gh release create loddetail-1214 LOD-Detail-1.0.2-1.21.4-fabric.jar --title "LOD Detail (1.21.4 Fabric)" --notes "Fabric 1.21.4 client mod: renders real loaded chunks as low-pixel columns beyond a configurable distance (default 2 chunks), like Distant Horizons but using real chunk data. No fake chunks. Config in config/loddetail.properties (detailDistance, radius, haze, enabled). Always-on. v1.0.2: fix crash with Sodium/C2ME by using FabricLoader mod check instead of Class.forName (was loading VertexConsumer too early). Untested on device."

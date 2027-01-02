@@ -1,7 +1,6 @@
 package dev.robin.loddetail.mixin;
 
 import dev.robin.loddetail.Cfg;
-import dev.robin.loddetail.LodDetailMixinPlugin;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.chunk.ChunkBuilder;
 import net.minecraft.util.math.BlockPos;
@@ -14,7 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class VanillaChunkCullMixin {
     @Inject(method = "getData", at = @At("RETURN"), cancellable = true)
     private void onGetData(CallbackInfoReturnable<ChunkBuilder.ChunkData> cir) {
-        if (LodDetailMixinPlugin.sodiumPresent) return;
         ChunkBuilder.BuiltChunk self = (ChunkBuilder.BuiltChunk) (Object) this;
         BlockPos origin = self.getOrigin();
         MinecraftClient client = MinecraftClient.getInstance();
